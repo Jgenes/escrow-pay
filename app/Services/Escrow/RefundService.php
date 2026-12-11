@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Services\Escrow;
 
+use App\Enums\FundingStatus;
 use App\Enums\JournalEntryType;
 use App\Enums\ReleaseStatus;
 use App\Enums\TransactionStatus;
 use App\Models\Escrow\EscrowRefund;
 use App\Models\Escrow\EscrowTransaction;
 use App\Models\User;
+use App\Services\DemoTransferService;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 
@@ -25,6 +27,7 @@ class RefundService
         private readonly TransactionLifecycle $lifecycle,
         private readonly AuditLogger $audit,
         private readonly ReleaseService $releases,
+        private readonly DemoTransferService $wallet,
     ) {}
 
     /**
@@ -110,11 +113,23 @@ class RefundService
                 'completed_at' => now(),
             ]);
 
+            // Return the money along the original funding rails: wallet
+            // portions go back to the Airlipa Wallet, the rest through
+            // provider payment clearing.
+            $routing = $this->routeRefundSources($transaction, $amount);
+
+            $lines = [
+                ['purpose' => 'ESCROW_LIABILITY', 'direction' => 'DEBIT', 'amount' => $amount, 'memo' => 'Refund for '.$transaction->reference],
+            ];
+            if (bccomp($routing['wallet'], '0', 2) > 0) {
+                $lines[] = ['purpose' => 'WALLET_LIABILITY', 'direction' => 'CREDIT', 'amount' => $routing['wallet'], 'memo' => 'Returned to payer Airlipa Wallet'];
+            }
+            if (bccomp($routing['provider'], '0', 2) > 0) {
+                $lines[] = ['purpose' => 'PAYMENT_CLEARING', 'direction' => 'CREDIT', 'amount' => $routing['provider'], 'memo' => 'Funds returned to payer via original provider'];
+            }
+
             $entry = $this->ledger->post(
-                [
-                    ['purpose' => 'ESCROW_LIABILITY', 'direction' => 'DEBIT', 'amount' => $amount, 'memo' => 'Refund for '.$transaction->reference],
-                    ['purpose' => 'PAYMENT_CLEARING', 'direction' => 'CREDIT', 'amount' => $amount, 'memo' => 'Funds returned to payer via original provider'],
-                ],
+                $lines,
                 JournalEntryType::REFUND,
                 $transaction,
                 'Refund '.$refund->id.' for '.$transaction->reference,
@@ -123,6 +138,14 @@ class RefundService
             );
 
             $refund->update(['journal_entry_id' => $entry->id]);
+
+            if (bccomp($routing['wallet'], '0', 2) > 0) {
+                $this->wallet->creditEscrowRefund(
+                    User::query()->findOrFail((int) $refund->payer_user_id),
+                    (int) $routing['wallet'],
+                    'REFUND-'.$refund->id,
+                );
+            }
 
             $transaction->forceFill([
                 'refunded_amount' => bcadd((string) $transaction->refunded_amount, $amount, 2),
@@ -140,4 +163,33 @@ class RefundService
             return $refund;
         });
     }
+
+    /**
+     * Split a refund across the original funding rails. Ledger balances
+     * are the source of truth for what each rail still holds (they shrink
+     * as earlier refunds return money). Airlipa Wallet portions settle in
+     * whole TZS; any sub-unit remainder returns through provider rails.
+     *
+     * @return array{wallet: string, provider: string}
+     */
+    private function routeRefundSources(EscrowTransaction $transaction, string $amount): array
+    {
+        $walletHeld = $this->ledger->balance('WALLET_LIABILITY', $transaction->currency, $transaction);
+        if (bccomp($walletHeld, '0', 2) < 0) {
+            $walletHeld = '0.00';
+        }
+        $providerHeld = $this->ledger->balance('PAYMENT_CLEARING', $transaction->currency, $transaction);
+
+        $walletPart = number_format(floor((float) min($amount, $walletHeld)), 2, '.', '');
+        $providerPart = bcsub($amount, $walletPart, 2);
+
+        if (bccomp($providerPart, $providerHeld, 2) > 0) {
+            throw new DomainException(
+                'This refund cannot be returned to the Airlipa Wallet in whole TZS and exceeds the provider-funded balance.',
+            );
+        }
+
+        return ['wallet' => $walletPart, 'provider' => $providerPart];
+    }
+
 }

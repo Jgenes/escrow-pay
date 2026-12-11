@@ -205,6 +205,7 @@ class TransactionController extends Controller
             'milestones.attachments',
             'events.actor',
             'fundings',
+            'paymentAttempts',
             'releases.payee',
             'refunds.payer',
             'disputes.opener',
@@ -249,6 +250,8 @@ class TransactionController extends Controller
             'isPayee' => $transaction->parties()->where('user_id', $user->id)->whereIn('role', [PartyRole::SELLER->value, PartyRole::PROVIDER->value, PartyRole::CONTRACTOR->value])->exists(),
             'isParty' => $transaction->parties()->where('user_id', $user->id)->exists(),
             'activeShare' => \App\Models\Escrow\ContractShare::query()->where('transaction_id', $transaction->id)->active()->latest('id')->first(),
+            'walletBalance' => \App\Models\DemoWallet::query()->where('user_id', $user->id)->value('balance'),
+            'user' => $user,
         ]);
     }
 

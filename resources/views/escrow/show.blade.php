@@ -184,6 +184,34 @@
                                 </tbody>
                             </table>
 
+                                    <h3>Payment attempts</h3>
+                                    <table class="escrow-table">
+                                        <thead><tr><th>Date</th><th>Method</th><th>Amount</th><th>Reference</th><th>Status</th></tr></thead>
+                                        <tbody>
+                                            @forelse($transaction->paymentAttempts as $attempt)
+                                                <tr>
+                                                    <td>{{ $attempt->created_at->format('d M Y H:i') }}</td>
+                                                    <td>{{ $attempt->provider_code }}</td>
+                                                    <td>{{ $attempt->currency }} {{ number_format((float) $attempt->amount, 2) }}</td>
+                                                    <td><code>{{ $attempt->provider_reference ?: '—' }}</code></td>
+                                                    <td>{{ $attempt->status->value }}</td>
+                                                </tr>
+                                            @empty
+                                                <tr><td colspan="5" class="escrow-empty">No payment attempts yet.</td></tr>
+                                            @endforelse
+                                        </tbody>
+                                    </table>
+                                    @if(auth()->user()->hasEscrowAbility('escrow.funding.confirm'))
+                                        @foreach($transaction->paymentAttempts->where('status', \App\Enums\PaymentAttemptStatus::PENDING) as $attempt)
+                                            <form method="POST" action="{{ route('escrow.payments.confirm', [$transaction, $attempt]) }}" class="escrow-attempt-confirm">
+                                                @csrf
+                                                <p class="escrow-fund-note">Confirm {{ $attempt->currency }} {{ number_format((float) $attempt->amount, 2) }} ({{ $attempt->provider_reference }}) received?</p>
+                                                <input type="text" name="reason" placeholder="Bank credit advice / confirmation reason" required>
+                                                <button type="submit" class="escrow-btn escrow-btn-primary">Confirm payment received</button>
+                                            </form>
+                                        @endforeach
+                                    @endif
+
                             <h2>Release history</h2>
                             <table class="escrow-table">
                                 <thead><tr><th>Date</th><th>Payee</th><th>Amount</th><th>Fee</th><th>Reason</th></tr></thead>
@@ -463,17 +491,67 @@
                         @endif
 
                         @if(in_array($transaction->status, [\App\Enums\TransactionStatus::AWAITING_FUNDING, \App\Enums\TransactionStatus::PAYMENT_PROCESSING], true) && $isPayer)
+                            @php
+                                $outstanding = bcsub((string) $transaction->amount, (string) $transaction->funded_amount, 2);
+                                $mmAvailable = array_intersect(['mpesa', 'airtel', 'tigo'], \App\Services\Payments\ProviderManager::available());
+                            @endphp
                             <h3>Fund escrow</h3>
-                            <form method="POST" action="{{ route('escrow.fund', $transaction) }}">
-                                @csrf
-                                <select name="provider_code">
-                                    @foreach(\App\Services\Payments\ProviderManager::available() as $code)
-                                        <option value="{{ $code }}">{{ ucfirst($code) }}</option>
-                                    @endforeach
-                                </select>
-                                <input type="number" name="amount" step="0.01" min="1" placeholder="Amount (blank = full outstanding)" value="{{ bcsub((string) $transaction->amount, (string) $transaction->funded_amount, 2) }}">
-                                <button type="submit" class="escrow-btn escrow-btn-primary">Initiate payment</button>
-                            </form>
+
+                            <div class="escrow-fund-lane">
+                                <h4>Airlipa Wallet</h4>
+                                @if(strtoupper($transaction->currency) === 'TZS')
+                                    <p class="escrow-fund-note">TZS {{ number_format((float) ($walletBalance ?? 0)) }} available in your Airlipa Wallet. Transfers are instant.</p>
+                                    <form method="POST" action="{{ route('escrow.fund.wallet', $transaction) }}">
+                                        @csrf
+                                        <input type="number" name="amount" step="1" min="1" placeholder="Whole TZS (blank = full outstanding)" value="{{ $outstanding }}">
+                                        <button type="submit" class="escrow-btn escrow-btn-primary">Transfer from wallet</button>
+                                    </form>
+                                @else
+                                    <p class="escrow-fund-note">Wallet balances are held in TZS. Fund this {{ $transaction->currency }} escrow with mobile money or a bank transfer.</p>
+                                @endif
+                            </div>
+
+                            <div class="escrow-fund-lane">
+                                <h4>Mobile money</h4>
+                                <form method="POST" action="{{ route('escrow.fund', $transaction) }}">
+                                    @csrf
+                                    <select name="provider_code">
+                                        <option value="mpesa">M-Pesa</option>
+                                        <option value="airtel">Airtel Money</option>
+                                        <option value="tigo">Tigo Pesa</option>
+                                    </select>
+                                    <input type="tel" name="phone" pattern="[67][0-9]{8}" maxlength="9" placeholder="Mobile number (712345678)" value="{{ old('phone', $user->phone_number) }}">
+                                    <input type="number" name="amount" step="0.01" min="1" placeholder="Amount (blank = full outstanding)" value="{{ $outstanding }}">
+                                    <button type="submit" class="escrow-btn escrow-btn-primary">Pay with mobile money</button>
+                                </form>
+                                @if(count($mmAvailable) === 0)
+                                    <p class="escrow-fund-note">No mobile-money gateway is configured in this environment yet. The payer number is sent to the provider only after it is enabled.</p>
+                                @endif
+                            </div>
+
+                            <div class="escrow-fund-lane">
+                                <h4>Bank transfer</h4>
+                                <p class="escrow-fund-note">Get a transfer reference and pay from your bank. Escrow is funded once the bank credit is confirmed.</p>
+                                <form method="POST" action="{{ route('escrow.fund.bank', $transaction) }}">
+                                    @csrf
+                                    <input type="number" name="amount" step="0.01" min="1" placeholder="Amount (blank = full outstanding)" value="{{ $outstanding }}">
+                                    <button type="submit" class="escrow-btn escrow-btn-primary">Start bank transfer</button>
+                                </form>
+                            </div>
+
+                            <details class="escrow-fund-lane">
+                                <summary>Other payment gateways</summary>
+                                <form method="POST" action="{{ route('escrow.fund', $transaction) }}">
+                                    @csrf
+                                    <select name="provider_code">
+                                        @foreach(\App\Services\Payments\ProviderManager::available() as $code)
+                                            <option value="{{ $code }}">{{ ucfirst($code) }}</option>
+                                        @endforeach
+                                    </select>
+                                    <input type="number" name="amount" step="0.01" min="1" placeholder="Amount (blank = full outstanding)" value="{{ $outstanding }}">
+                                    <button type="submit" class="escrow-btn escrow-btn-secondary">Initiate payment</button>
+                                </form>
+                            </details>
                         @endif
 
                         @if($canRelease)

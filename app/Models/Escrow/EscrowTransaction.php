@@ -131,6 +131,11 @@ class EscrowTransaction extends Model
         return $this->hasMany(RiskAssessment::class, 'escrow_transaction_id');
     }
 
+    public function paymentAttempts(): HasMany
+    {
+        return $this->hasMany(PaymentAttempt::class, 'escrow_transaction_id');
+    }
+
     /**
      * Funds held in escrow that are not yet released or refunded.
      * Decimal-safe via bcmath; never mixes currencies (single currency per tx).

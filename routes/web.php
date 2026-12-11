@@ -86,6 +86,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/{transaction}/release-hold', [\App\Http\Controllers\Escrow\TransactionController::class, 'releaseHold'])->name('release-hold');
 
         Route::post('/{transaction}/fund', [\App\Http\Controllers\Escrow\FundingController::class, 'initiate'])->middleware('throttle:10,1')->name('fund');
+        Route::post('/{transaction}/fund/wallet', [\App\Http\Controllers\Escrow\FundingController::class, 'fundFromWallet'])->middleware('throttle:10,1')->name('fund.wallet');
+        Route::post('/{transaction}/fund/bank', [\App\Http\Controllers\Escrow\FundingController::class, 'initiateBankTransfer'])->middleware('throttle:10,1')->name('fund.bank');
+        Route::post('/{transaction}/payments/{payment}/confirm', [\App\Http\Controllers\Escrow\FundingController::class, 'confirmPayment'])->middleware('throttle:10,1')->name('payments.confirm');
         Route::post('/{transaction}/fundings/{funding}/confirm', [\App\Http\Controllers\Escrow\FundingController::class, 'confirm'])->name('fundings.confirm');
 
         Route::post('/{transaction}/release', [\App\Http\Controllers\Escrow\ReleaseController::class, 'store'])->middleware('throttle:10,1')->name('release');

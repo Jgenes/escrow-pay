@@ -5671,3 +5671,32 @@ summary {
     .account-heading-actions { flex-direction: column; align-items: stretch; }
     .contract-share-header { flex-direction: column; align-items: flex-start; }
 }
+
+/* ========================= Escrow funding lanes ========================= */
+.escrow-fund-lane {
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 0.75rem 0.9rem;
+    margin: 0.6rem 0;
+}
+
+.escrow-fund-lane h4 { margin: 0 0 0.35rem; font-size: 0.92rem; }
+.escrow-fund-lane summary { cursor: pointer; font-weight: 600; font-size: 0.92rem; }
+
+.escrow-fund-note {
+    font-size: 0.78rem;
+    color: #64748b;
+    margin: 0.25rem 0 0.5rem;
+}
+
+.escrow-fund-lane form { display: flex; flex-direction: column; gap: 0.45rem; }
+
+.escrow-attempt-confirm {
+    border: 1px dashed #cbd5e1;
+    border-radius: 12px;
+    padding: 0.75rem 0.9rem;
+    margin: 0.6rem 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
