@@ -95,6 +95,15 @@ class TransactionController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        // Ignore fully blank milestone rows so the wizard's starter row never
+        // blocks a single-step deal.
+        $request->merge([
+            'milestones' => array_values(array_filter(
+                (array) $request->input('milestones', []),
+                static fn (array $m) => trim((string) ($m['name'] ?? '')) !== '' || trim((string) ($m['amount'] ?? '')) !== '',
+            )),
+        ]);
+
         $validated = $request->validate([
             'industry' => ['required', 'string', 'max:64'],
             'template_code' => ['nullable', 'string', 'exists:transaction_templates,code'],
@@ -111,9 +120,21 @@ class TransactionController extends Controller
             'delivery_deadline_at' => ['nullable', 'date', 'after:now'],
             'payee_email' => ['required', 'email', 'max:255'],
             'payee_share' => ['nullable', 'numeric', 'min:0.01', 'max:100'],
-            'milestones' => ['nullable', 'array', 'max:20'],
+            'milestones' => ['nullable', 'array', 'max:20', function ($attribute, $value, $fail) use ($request) {
+                if (! is_array($value) || $value === []) {
+                    return;
+                }
+                $sum = '0.00';
+                foreach ($value as $milestone) {
+                    $sum = bcadd($sum, number_format((float) ($milestone['amount'] ?? 0), 2, '.', ''), 2);
+                }
+                $amount = number_format((float) $request->input('amount'), 2, '.', '');
+                if (bccomp($sum, $amount, 2) !== 0) {
+                    $fail('Milestone amounts must add up to the transaction amount ('.$amount.').');
+                }
+            }],
             'milestones.*.name' => ['required_with:milestones', 'string', 'max:200'],
-            'milestones.*.amount' => ['required_with:milestones', 'numeric', 'min:1'],
+            'milestones.*.amount' => ['required_with:milestones', 'numeric', 'min:0'],
             'milestones.*.description' => ['nullable', 'string', 'max:2000'],
             'milestones.*.due_date' => ['nullable', 'date'],
             'terms' => ['nullable', 'string', 'max:5000'],
@@ -121,9 +142,18 @@ class TransactionController extends Controller
             'payee_email.required' => 'The receiving party must be identified by their account email.',
         ]);
 
-        $payee = User::query()->where('email', $validated['payee_email'])->firstOrFail();
+        $payeeEmail = trim($validated['payee_email']);
+        $payee = User::query()->where('email', $payeeEmail)->first()
+            ?? User::query()->whereRaw('LOWER(email) = ?', [\Illuminate\Support\Str::lower($payeeEmail)])->first();
 
-        $transaction = $this->transactions->create([
+        if ($payee === null) {
+            return back()
+                ->withErrors(['payee_email' => 'No Airlipa account uses that email. Ask the receiving party to register first.'])
+                ->withInput();
+        }
+
+        try {
+            $transaction = $this->transactions->create([
             'industry' => $validated['industry'],
             'template_code' => $validated['template_code'] ?? null,
             'transaction_type' => $validated['transaction_type'],
@@ -153,7 +183,12 @@ class TransactionController extends Controller
             'created_via' => 'web',
         ], $request->user());
 
-        $transaction = $this->transactions->sendInvitations($transaction->fresh(), $request->user());
+            $transaction = $this->transactions->sendInvitations($transaction->fresh(), $request->user());
+        } catch (DomainException $e) {
+            return back()
+                ->withErrors(['form' => $e->getMessage()])
+                ->withInput();
+        }
 
         return redirect()->route('escrow.show', $transaction)
             ->with('status', 'Transaction '.$transaction->reference.' created and invitations sent.');

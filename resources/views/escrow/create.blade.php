@@ -47,13 +47,20 @@
                         <h2>Select industry</h2>
                         <p class="escrow-wizard-hint">The engine adapts requirements and templates to your industry.</p>
                         <div class="escrow-industry-grid">
-                            @foreach($templates->groupBy('industry') as $industry => $group)
+                            @forelse($templates->groupBy('industry') as $industry => $group)
                                 <label class="escrow-industry-card">
                                     <input type="radio" name="industry" value="{{ $industry }}" @checked(old('industry') === $industry) required>
                                     <strong>{{ ucfirst(strtolower($industry)) }}</strong>
                                     <small>{{ $group->count() }} template{{ $group->count() > 1 ? 's' : '' }}</small>
                                 </label>
-                            @endforeach
+                            @empty
+                                <div class="escrow-alert escrow-alert-error">
+                                    No industry templates are configured yet. Run
+                                    <code>php artisan migrate</code> or
+                                    <code>php artisan db:seed --class=EscrowTemplateSeeder</code>
+                                    to load the default industry catalog, then reload this page.
+                                </div>
+                            @endforelse
                         </div>
                         @error('industry')<span class="escrow-field-error">{{ $message }}</span>@enderror
                     </section>
@@ -129,12 +136,13 @@
                         <div id="milestone-list">
                             <div class="escrow-milestone-row">
                                 <input type="text" name="milestones[0][name]" placeholder="Milestone name" value="{{ old('milestones.0.name') }}">
-                                <input type="number" name="milestones[0][amount]" placeholder="Amount" min="1" step="0.01" value="{{ old('milestones.0.amount') }}">
+                                <input type="number" name="milestones[0][amount]" placeholder="Amount" min="0" step="0.01" value="{{ old('milestones.0.amount') }}">
                                 <input type="date" name="milestones[0][due_date]" value="{{ old('milestones.0.due_date') }}">
                                 <input type="text" name="milestones[0][description]" placeholder="Deliverables (optional)" value="{{ old('milestones.0.description') }}">
                             </div>
                         </div>
                         <button type="button" class="escrow-btn escrow-btn-secondary" id="add-milestone">+ Add milestone</button>
+                        <p class="escrow-field-error" id="milestone-sum-error" hidden></p>
                     </section>
 
                     {{-- Step 6: funding and release --}}
@@ -222,24 +230,33 @@
                 const list = document.getElementById('milestone-list');
                 list.innerHTML = '';
                 (template.default_milestones || []).forEach((m, i) => {
-                    const amount = (parseFloat(m.amount) || 0);
+                    const pct = (parseFloat(m.amount) || 0);
                     const row = document.createElement('div');
                     row.className = 'escrow-milestone-row';
                     row.innerHTML = `
                         <input type="text" name="milestones[${i}][name]" placeholder="Milestone name" value="${m.name}">
-                        <input type="number" name="milestones[${i}][amount]" placeholder="Amount" min="1" step="0.01" value="${amount}">
+                        <input type="number" name="milestones[${i}][amount]" placeholder="Amount" min="0" step="0.01" data-pct="${pct}">
                         <input type="date" name="milestones[${i}][due_date]">
                         <input type="text" name="milestones[${i}][description]" placeholder="Deliverables (optional)" value="${m.description || ''}">`;
                     list.appendChild(row);
                 });
-                // Convert template percentages into currency amounts when possible
+                applyPercentages();
+            });
+
+            // Template milestone defaults are percentages of the deal amount.
+            // Recompute them whenever the total changes, unless the user has
+            // manually edited that row (tracked via the dirty flag).
+            function applyPercentages() {
                 const total = parseFloat(document.getElementById('amount').value);
-                if (total > 0) {
-                    list.querySelectorAll('input[type=number]').forEach((input) => {
-                        const pct = parseFloat(input.value);
-                        if (pct > 0 && pct <= 100) input.value = (total * pct / 100).toFixed(2);
-                    });
-                }
+                document.querySelectorAll('#milestone-list input[data-pct]').forEach((input) => {
+                    if (input.dataset.dirty === '1') return;
+                    const pct = parseFloat(input.dataset.pct) || 0;
+                    input.value = (total > 0) ? (total * pct / 100).toFixed(2) : '';
+                });
+            }
+            document.getElementById('amount').addEventListener('input', applyPercentages);
+            document.getElementById('milestone-list').addEventListener('input', (event) => {
+                if (event.target.matches('input[type=number]')) event.target.dataset.dirty = '1';
             });
 
             document.getElementById('add-milestone').addEventListener('click', () => {
@@ -276,6 +293,29 @@
                 document.getElementById('review-summary').innerHTML =
                     '<dl class="escrow-review-list">' + rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('') + '</dl>';
             }
+
+            // Before submitting: drop blank milestone rows and refuse a
+            // milestone split that does not add up to the deal amount.
+            document.getElementById('wizard-form').addEventListener('submit', (event) => {
+                const list = document.getElementById('milestone-list');
+                [...list.querySelectorAll('.escrow-milestone-row')].forEach((row) => {
+                    const name = row.querySelector('input[name$="[name]"]').value.trim();
+                    const amount = row.querySelector('input[name$="[amount]"]').value.trim();
+                    if (name === '' && amount === '') row.remove();
+                });
+                const sumError = document.getElementById('milestone-sum-error');
+                const rows = [...list.querySelectorAll('input[name$="[amount]"]')];
+                const total = parseFloat(document.getElementById('amount').value) || 0;
+                const sum = rows.reduce((acc, input) => acc + (parseFloat(input.value) || 0), 0);
+                if (rows.length > 0 && Math.abs(sum - total) > 0.009) {
+                    event.preventDefault();
+                    sumError.textContent = `Milestone amounts must add up to the transaction amount (${total.toFixed(2)}). Current total: ${sum.toFixed(2)}.`;
+                    sumError.hidden = false;
+                    show(4);
+                    return;
+                }
+                sumError.hidden = true;
+            });
 
             show(0);
         })();
