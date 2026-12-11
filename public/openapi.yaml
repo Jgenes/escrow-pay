@@ -1,0 +1,214 @@
+openapi: 3.1.0
+info:
+  title: Airlipa Escrow API
+  version: 1.0.0
+  description: |
+    Industry-independent escrow engine REST API. All financial operations
+    are validated server-side; amounts, statuses and roles sent by clients
+    are treated as untrusted input. Authenticated with bearer API tokens
+    created in the Airlipa web interface.
+servers:
+  - url: /api
+security:
+  - bearerAuth: []
+paths:
+  /escrow/transactions:
+    get:
+      summary: List escrow transactions
+      parameters:
+        - { name: status, in: query, schema: { type: string }, description: Filter by lifecycle status }
+        - { name: page, in: query, schema: { type: integer } }
+      responses:
+        '200': { $ref: '#/components/responses/TransactionList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      summary: Create a transaction and invite the counterparty
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TransactionCreate' }
+      responses:
+        '201': { $ref: '#/components/responses/Transaction' }
+        '422': { $ref: '#/components/responses/Validation' }
+  /escrow/transactions/{id}:
+    get:
+      summary: Transaction details
+      parameters: [{ $ref: '#/components/parameters/TransactionId' }]
+      responses:
+        '200': { $ref: '#/components/responses/Transaction' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /escrow/transactions/{id}/accept:
+    post:
+      summary: Accept the transaction invitation
+      parameters: [{ $ref: '#/components/parameters/TransactionId' }]
+      responses:
+        '200': { $ref: '#/components/responses/Transaction' }
+        '422': { $ref: '#/components/responses/Validation' }
+  /escrow/transactions/{id}/fund:
+    post:
+      summary: Initiate a provider payment to fund the escrow
+      parameters: [{ $ref: '#/components/parameters/TransactionId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider_code]
+              properties:
+                provider_code: { type: string, examples: [sandbox] }
+                amount: { type: number }
+      responses:
+        '201': { description: Payment attempt created; confirm via provider flow. }
+        '503': { description: Provider adapter not configured. }
+  /escrow/transactions/{id}/milestones:
+    post:
+      summary: Add a milestone
+      parameters: [{ $ref: '#/components/parameters/TransactionId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, amount]
+              properties:
+                name: { type: string }
+                amount: { type: number }
+                description: { type: string }
+                due_date: { type: string, format: date }
+      responses:
+        '201': { description: Milestone created. }
+  /escrow/transactions/{id}/milestones/{milestoneId}/submit:
+    post:
+      summary: Submit milestone work for review
+      parameters:
+        - { $ref: '#/components/parameters/TransactionId' }
+        - { name: milestoneId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Milestone submitted. }
+        '422': { $ref: '#/components/responses/Validation' }
+  /escrow/transactions/{id}/milestones/{milestoneId}/approve:
+    post:
+      summary: Approve submitted milestone work
+      parameters:
+        - { $ref: '#/components/parameters/TransactionId' }
+        - { name: milestoneId, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Milestone approved. }
+  /escrow/transactions/{id}/release:
+    post:
+      summary: Release escrowed funds to a receiving party
+      parameters: [{ $ref: '#/components/parameters/TransactionId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, payee_user_id]
+              properties:
+                amount: { type: number }
+                payee_user_id: { type: integer }
+                milestone_id: { type: integer }
+                reason: { type: string }
+      responses:
+        '201': { description: Funds released; balanced journal entry posted. }
+        '422': { $ref: '#/components/responses/Validation' }
+  /escrow/transactions/{id}/disputes:
+    post:
+      summary: Open a dispute (freezes fund movement)
+      parameters: [{ $ref: '#/components/parameters/TransactionId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason_code, explanation]
+              properties:
+                reason_code: { type: string }
+                explanation: { type: string }
+      responses:
+        '201': { description: Dispute opened. }
+  /escrow/transactions/{id}/refunds:
+    post:
+      summary: Refund escrowed funds to the paying party
+      parameters: [{ $ref: '#/components/parameters/TransactionId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, reason]
+              properties:
+                amount: { type: number }
+                reason: { type: string }
+      responses:
+        '201': { description: Funds refunded. }
+  /escrow/transactions/{id}/timeline:
+    get:
+      summary: Full transaction event timeline
+      parameters: [{ $ref: '#/components/parameters/TransactionId' }]
+      responses:
+        '200': { description: Timeline events. }
+  /escrow/transactions/{id}/ledger:
+    get:
+      summary: Double-entry ledger activity for the transaction
+      parameters: [{ $ref: '#/components/parameters/TransactionId' }]
+      responses:
+        '200': { description: Immutable journal entries with balanced lines. }
+  /webhooks/payments/{provider}:
+    post:
+      summary: Payment provider callback (signature verified, idempotent)
+      security: []
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string, examples: [sandbox] } }
+      responses:
+        '200': { description: Event processed or duplicate ignored. }
+        '401': { description: Invalid signature. }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: API token created in the Airlipa web UI (API Keys).
+  parameters:
+    TransactionId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer }
+  responses:
+    TransactionList:
+      description: Paginated transaction list.
+    Transaction:
+      description: A single escrow transaction.
+    Unauthorized: { description: Missing or invalid bearer token. }
+    Forbidden: { description: Not a party to this transaction. }
+    Validation:
+      description: Validation or business-rule failure.
+  schemas:
+    TransactionCreate:
+      type: object
+      required: [industry, title, amount, currency, payee_user_id]
+      properties:
+        industry: { type: string, examples: [TOURISM, CONSTRUCTION, ECOMMERCE, FREELANCING] }
+        title: { type: string }
+        description: { type: string }
+        amount: { type: number }
+        currency: { type: string, examples: [TZS, USD] }
+        payee_user_id: { type: integer }
+        release_condition:
+          type: string
+          enum: [BUYER_CONFIRMATION, CLIENT_APPROVAL, SELLER_DELIVERY_CONFIRMATION, VERIFIED_DELIVERY, MILESTONE_COMPLETION, ADMIN_DECISION, REVIEW_PERIOD_EXPIRY]
+        milestones:
+          type: array
+          items:
+            type: object
+            required: [name, amount]
+            properties:
+              name: { type: string }
+              amount: { type: number }

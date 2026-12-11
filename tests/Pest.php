@@ -18,6 +18,11 @@ pest()->extend(TestCase::class)
  // ->use(RefreshDatabase::class)
     ->in('Feature');
 
+pest()
+    ->use(RefreshDatabase::class)
+    ->use(\Tests\Support\BuildsEscrow::class)
+    ->in('Feature/Escrow');
+
 /*
 |--------------------------------------------------------------------------
 | Expectations
