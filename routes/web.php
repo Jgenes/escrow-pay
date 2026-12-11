@@ -13,6 +13,12 @@ Route::get('/', function () {
     return view('welcome');
 })->name('home');
 
+// Public, read-only shared contract view (behind a revocable share token).
+Route::get('/contract/{token}', [\App\Http\Controllers\PublicContractController::class, 'show'])
+    ->middleware('throttle:30,1')
+    ->where('token', '[A-Za-z0-9]{16,128}')
+    ->name('contract.shared');
+
 Route::middleware('guest')->group(function () {
     Route::get('/register', [RegistrationController::class, 'create'])->name('register');
     Route::post('/register', [RegistrationController::class, 'store'])
@@ -71,6 +77,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/{transaction}', [\App\Http\Controllers\Escrow\TransactionController::class, 'show'])->name('show');
 
         Route::post('/{transaction}/invite', [\App\Http\Controllers\Escrow\TransactionController::class, 'sendInvitations'])->name('invite');
+        Route::post('/{transaction}/share', [\App\Http\Controllers\Escrow\ContractShareController::class, 'store'])->middleware('throttle:10,1')->name('share.store');
+        Route::post('/{transaction}/share/revoke', [\App\Http\Controllers\Escrow\ContractShareController::class, 'revoke'])->middleware('throttle:10,1')->name('share.revoke');
         Route::post('/{transaction}/accept', [\App\Http\Controllers\Escrow\TransactionController::class, 'accept'])->name('accept');
         Route::post('/{transaction}/decline', [\App\Http\Controllers\Escrow\TransactionController::class, 'decline'])->name('decline');
         Route::post('/{transaction}/cancel', [\App\Http\Controllers\Escrow\TransactionController::class, 'cancel'])->name('cancel');

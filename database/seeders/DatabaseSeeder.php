@@ -15,11 +15,18 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        // Escrow catalog: industry templates, workflow rules and payment
+        // providers. Each seeder is idempotent, so `php artisan db:seed`
+        // can run repeatedly without duplicating anything.
+        $this->call([
+            EscrowTemplateSeeder::class,
+            EscrowWorkflowSeeder::class,
+            PaymentProviderSeeder::class,
         ]);
+
+        User::query()->firstOrCreate(
+            ['email' => 'test@example.com'],
+            ['name' => 'Test User', 'password' => bcrypt('password')],
+        );
     }
 }

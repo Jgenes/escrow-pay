@@ -5476,3 +5476,198 @@ summary {
 .escrow-file-list { margin: 10px 0 0 18px; font-size: 14px; }
 .escrow-file-list li { margin-bottom: 4px; }
 .escrow-token { display: block; margin: 8px 0; padding: 10px 12px; background: #f7f7f9; border-radius: 8px; word-break: break-all; }
+
+/* ========================= Contract share sheet ========================= */
+.account-heading-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.escrow-share-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    background: rgba(15, 23, 42, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+}
+
+.escrow-share-overlay[hidden] { display: none; }
+
+.escrow-share-modal {
+    width: min(34rem, 100%);
+    background: #fff;
+    border-radius: 18px;
+    padding: 1.5rem;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
+    max-height: 90vh;
+    overflow-y: auto;
+}
+
+.escrow-share-modal header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.escrow-share-modal h2 { margin: 0; font-size: 1.15rem; }
+.escrow-share-modal h3 { margin: 0.25rem 0 0.5rem; font-size: 0.95rem; }
+
+.escrow-share-close {
+    border: 0;
+    background: transparent;
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+    color: #64748b;
+}
+
+.escrow-share-note { font-size: 0.85rem; color: #475569; margin: 0.75rem 0 1rem; }
+
+.escrow-share-link-row { display: flex; gap: 0.5rem; }
+
+.escrow-share-link-row input {
+    flex: 1;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    font-size: 0.85rem;
+    background: #f8fafc;
+}
+
+.escrow-share-status {
+    min-height: 1.25rem;
+    font-size: 0.85rem;
+    color: #0f766e;
+    margin: 0.5rem 0;
+}
+
+.escrow-share-channels {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.6rem;
+    margin: 0.5rem 0 1rem;
+}
+
+.escrow-share-channel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.8rem 0.5rem;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #0f172a;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.escrow-share-channel:hover { background: #eef2ff; }
+
+.escrow-share-channel svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.escrow-share-whatsapp { color: #166534; }
+.escrow-share-sms { color: #1d4ed8; }
+.escrow-share-email { color: #9a3412; }
+.escrow-share-qr { color: #5b21b6; }
+
+.escrow-share-qr-panel {
+    text-align: center;
+    padding: 0.75rem;
+    border: 1px dashed #cbd5e1;
+    border-radius: 12px;
+    margin-bottom: 0.75rem;
+}
+
+.escrow-share-qr-panel svg { width: 180px; height: 180px; }
+.escrow-share-qr-panel p { font-size: 0.8rem; color: #64748b; margin: 0.5rem 0 0; }
+
+.escrow-share-message {
+    font-size: 0.85rem;
+    color: #334155;
+    background: #f1f5f9;
+    border-radius: 10px;
+    padding: 0.75rem 0.9rem;
+}
+
+.escrow-share-modal footer {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 1rem;
+}
+
+/* ==================== Public read-only contract page ==================== */
+.contract-share-page {
+    max-width: 52rem;
+    margin: 0 auto;
+    padding: 2rem 1.25rem 3rem;
+}
+
+.contract-share-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.contract-share-badge {
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #475569;
+    background: #e2e8f0;
+    padding: 0.35rem 0.75rem;
+    border-radius: 999px;
+}
+
+.contract-share-card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+    padding: 1.75rem;
+}
+
+.contract-share-amount {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    margin: 1rem 0 1.25rem;
+}
+
+.contract-share-amount strong { font-size: 1.75rem; }
+.contract-share-amount span { font-size: 0.85rem; color: #64748b; }
+
+.contract-share-footnote {
+    font-size: 0.82rem;
+    color: #64748b;
+    margin-top: 1.25rem;
+}
+
+.contract-share-centered {
+    max-width: 30rem;
+    margin: 12vh auto;
+    text-align: center;
+}
+
+@media (max-width: 640px) {
+    .escrow-share-channels { grid-template-columns: repeat(2, 1fr); }
+    .account-heading-actions { flex-direction: column; align-items: stretch; }
+    .contract-share-header { flex-direction: column; align-items: flex-start; }
+}
