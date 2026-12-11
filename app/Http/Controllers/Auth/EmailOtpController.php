@@ -136,7 +136,14 @@ class EmailOtpController extends Controller
             return redirect()->route('login');
         }
 
-        $newChallengeId = $emailOtpService->issue($user);
+        try {
+            $newChallengeId = $emailOtpService->issue($user);
+        } catch (\App\Exceptions\EmailDeliveryException $e) {
+            $request->session()->forget('pending_login_challenge_id');
+
+            return redirect()->route('login')->withErrors(['email' => $e->getMessage()]);
+        }
+
         $request->session()->put('pending_login_challenge_id', $newChallengeId);
 
         return redirect()->route('otp.show')->with('status', 'A new one-time sign-in code has been sent.');

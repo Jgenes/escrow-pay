@@ -36,7 +36,13 @@ class LoginController extends Controller
                 ->onlyInput('email');
         }
 
-        $challengeId = $emailOtpService->issue($user);
+        try {
+            $challengeId = $emailOtpService->issue($user);
+        } catch (\App\Exceptions\EmailDeliveryException $e) {
+            return back()
+                ->withErrors(['email' => $e->getMessage()])
+                ->onlyInput('email');
+        }
 
         $request->session()->regenerate();
         $request->session()->put('pending_login_challenge_id', $challengeId);
