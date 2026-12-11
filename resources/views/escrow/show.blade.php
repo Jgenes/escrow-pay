@@ -69,7 +69,7 @@
                             <h2 id="transaction-lifecycle-heading">Transaction lifecycle</h2>
                             <p>Recorded events and confirmations for this agreement</p>
                         </div>
-                        <button class="escrow-text-link" type="button" data-open-tab="timeline">View full timeline</button>
+                        <button class="escrow-text-link" type="button" id="open-timeline-modal">View full timeline</button>
                     </div>
                     @forelse($transaction->events->sortBy('created_at') as $event)
                         <article class="escrow-lifecycle-event">
@@ -88,26 +88,14 @@
                 <div class="escrow-detail-layout">
                     <div class="escrow-detail-main">
                         <nav class="escrow-tabs" role="tablist">
-<<<<<<< HEAD
-                            <button class="escrow-tab active" data-tab="overview">Overview</button>
-                            <button class="escrow-tab" data-tab="milestones">Milestones</button>
-                            <button class="escrow-tab" data-tab="financial">Financial</button>
-                            <button class="escrow-tab" data-tab="ledger">Ledger</button>
-                            <button class="escrow-tab" data-tab="messages">Messages</button>
-                            <button class="escrow-tab" data-tab="evidence">Evidence</button>
-                            <button class="escrow-tab" data-tab="dispute">Dispute</button>
-                            <button class="escrow-tab" data-tab="amendments">Amendments</button>
-=======
                             <button class="escrow-tab active" type="button" role="tab" aria-selected="true" data-tab="overview">Overview</button>
                             <button class="escrow-tab" type="button" role="tab" aria-selected="false" data-tab="milestones">Milestones</button>
                             <button class="escrow-tab" type="button" role="tab" aria-selected="false" data-tab="financial">Financial</button>
                             <button class="escrow-tab" type="button" role="tab" aria-selected="false" data-tab="ledger">Ledger</button>
-                            <button class="escrow-tab" type="button" role="tab" aria-selected="false" data-tab="timeline">Timeline</button>
                             <button class="escrow-tab" type="button" role="tab" aria-selected="false" data-tab="messages">Messages</button>
                             <button class="escrow-tab" type="button" role="tab" aria-selected="false" data-tab="evidence">Evidence</button>
                             <button class="escrow-tab" type="button" role="tab" aria-selected="false" data-tab="dispute">Dispute</button>
                             <button class="escrow-tab" type="button" role="tab" aria-selected="false" data-tab="amendments">Amendments</button>
->>>>>>> 55ff607 (partial)
                         </nav>
 
                         {{-- OVERVIEW --}}
@@ -140,25 +128,6 @@
                                 </tbody>
                             </table>
 
-                            <article class="escrow-lifecycle-card">
-                                <header>
-                                    <div>
-                                        <h3>Transaction lifecycle</h3>
-                                        <p>Recorded events and confirmations for this agreement</p>
-                                    </div>
-                                    <button type="button" class="escrow-lifecycle-link" id="open-timeline-modal">View full timeline</button>
-                                </header>
-                                <ol class="escrow-timeline">
-                                    @foreach($transaction->events->take(5) as $event)
-                                                <li>
-                                                    <span class="escrow-timeline-dot"></span>
-                                                    <strong>{{ ucwords(strtolower(str_replace(['_', 'status '], [' ', ''], $event->type))) }}</strong>
-                                                    <p>{{ $event->description }}</p>
-                                                    <small>{{ $event->created_at->format('d M Y H:i') }}{{ $event->actor ? ' · '.$event->actor->name : '' }}</small>
-                                                </li>
-                                    @endforeach
-                                </ol>
-                            </article>
                         </section>
 
                         {{-- MILESTONES --}}
@@ -344,24 +313,6 @@
                             @endforeach
                         </section>
 
-<<<<<<< HEAD
-=======
-                        {{-- TIMELINE --}}
-                        <section class="escrow-tab-panel" data-panel="timeline">
-                            <h2>Transaction timeline</h2>
-                            <ol class="escrow-timeline">
-                                @foreach($transaction->events->sortBy('created_at') as $event)
-                                    <li>
-                                        <span class="escrow-timeline-dot"></span>
-                                        <strong>{{ ucwords(strtolower(str_replace(['_', 'status '], [' ', ''], $event->type))) }}</strong>
-                                        <p>{{ $event->description }}</p>
-                                        <small>{{ $event->created_at->format('d M Y H:i') }}{{ $event->actor ? ' · '.$event->actor->name : '' }}</small>
-                                    </li>
-                                @endforeach
-                            </ol>
-                        </section>
-
->>>>>>> 55ff607 (partial)
                         {{-- MESSAGES --}}
                         <section class="escrow-tab-panel" data-panel="messages">
                             <h2>Messages</h2>
@@ -562,67 +513,8 @@
 
                         @if(in_array($transaction->status, [\App\Enums\TransactionStatus::AWAITING_FUNDING, \App\Enums\TransactionStatus::PAYMENT_PROCESSING], true) && $isPayer)
                             <h3>Fund escrow</h3>
-<<<<<<< HEAD
                             <p class="escrow-fund-note">{{ number_format((float) bcsub((string) $transaction->amount, (string) $transaction->funded_amount, 2), 2) }} {{ $transaction->currency }} outstanding. Pay from your Airlipa Wallet, mobile money or bank deposit.</p>
                             <button type="button" class="escrow-btn escrow-btn-primary" id="open-fund-modal">Fund escrow</button>
-=======
-
-                            <div class="escrow-fund-lane">
-                                <h4>Airlipa Wallet</h4>
-                                @if(strtoupper($transaction->currency) === 'TZS')
-                                    <p class="escrow-fund-note">TZS {{ number_format((float) ($walletBalance ?? 0)) }} available in your Airlipa Wallet. Transfers are instant.</p>
-                                    <form method="POST" action="{{ route('escrow.fund.wallet', $transaction) }}" data-confirm="initiate-payment" data-currency="{{ $transaction->currency }}">
-                                        @csrf
-                                        <input type="number" name="amount" step="1" min="1" placeholder="Whole TZS (blank = full outstanding)" value="{{ $outstanding }}">
-                                        <button type="submit" class="escrow-btn escrow-btn-primary">Transfer from wallet</button>
-                                    </form>
-                                @else
-                                    <p class="escrow-fund-note">Wallet balances are held in TZS. Fund this {{ $transaction->currency }} escrow with mobile money or a bank transfer.</p>
-                                @endif
-                            </div>
-
-                            <div class="escrow-fund-lane">
-                                <h4>Mobile money</h4>
-                                <form method="POST" action="{{ route('escrow.fund', $transaction) }}" data-confirm="initiate-payment" data-currency="{{ $transaction->currency }}">
-                                    @csrf
-                                    <select name="provider_code">
-                                        <option value="mpesa">M-Pesa</option>
-                                        <option value="airtel">Airtel Money</option>
-                                        <option value="tigo">Tigo Pesa</option>
-                                    </select>
-                                    <input type="tel" name="phone" pattern="[67][0-9]{8}" maxlength="9" placeholder="Mobile number (712345678)" value="{{ old('phone', $user->phone_number) }}">
-                                    <input type="number" name="amount" step="0.01" min="1" placeholder="Amount (blank = full outstanding)" value="{{ $outstanding }}">
-                                    <button type="submit" class="escrow-btn escrow-btn-primary">Pay with mobile money</button>
-                                </form>
-                                @if(count($mmAvailable) === 0)
-                                    <p class="escrow-fund-note">No mobile-money gateway is configured in this environment yet. The payer number is sent to the provider only after it is enabled.</p>
-                                @endif
-                            </div>
-
-                            <div class="escrow-fund-lane">
-                                <h4>Bank transfer</h4>
-                                <p class="escrow-fund-note">Get a transfer reference and pay from your bank. Escrow is funded once the bank credit is confirmed.</p>
-                                <form method="POST" action="{{ route('escrow.fund.bank', $transaction) }}" data-confirm="initiate-payment" data-currency="{{ $transaction->currency }}">
-                                    @csrf
-                                    <input type="number" name="amount" step="0.01" min="1" placeholder="Amount (blank = full outstanding)" value="{{ $outstanding }}">
-                                    <button type="submit" class="escrow-btn escrow-btn-primary">Start bank transfer</button>
-                                </form>
-                            </div>
-
-                            <details class="escrow-fund-lane">
-                                <summary>Other payment gateways</summary>
-                                <form method="POST" action="{{ route('escrow.fund', $transaction) }}" data-confirm="initiate-payment" data-currency="{{ $transaction->currency }}">
-                                    @csrf
-                                    <select name="provider_code">
-                                        @foreach(\App\Services\Payments\ProviderManager::available() as $code)
-                                            <option value="{{ $code }}">{{ ucfirst($code) }}</option>
-                                        @endforeach
-                                    </select>
-                                    <input type="number" name="amount" step="0.01" min="1" placeholder="Amount (blank = full outstanding)" value="{{ $outstanding }}">
-                                    <button type="submit" class="escrow-btn escrow-btn-secondary">Initiate payment</button>
-                                </form>
-                            </details>
->>>>>>> 55ff607 (partial)
                         @endif
 
                         @if($canRelease)
@@ -708,16 +600,20 @@
                 </div>
                 <button type="button" class="escrow-share-close" data-timeline-close aria-label="Close">&times;</button>
             </header>
-            <ol class="escrow-timeline">
-                @foreach($transaction->events as $event)
-                    <li>
-                        <span class="escrow-timeline-dot"></span>
-                        <strong>{{ ucwords(strtolower(str_replace(['_', 'status '], [' ', ''], $event->type))) }}</strong>
-                        <p>{{ $event->description }}</p>
-                        <small>{{ $event->created_at->format('d M Y H:i') }}{{ $event->actor ? ' · '.$event->actor->name : '' }}</small>
-                    </li>
-                @endforeach
-            </ol>
+            <div class="escrow-timeline-modal-body">
+                @forelse($transaction->events->sortBy('created_at') as $event)
+                    <article class="escrow-lifecycle-event">
+                        <span class="escrow-lifecycle-marker" aria-hidden="true"></span>
+                        <div>
+                            <strong>{{ ucwords(strtolower(str_replace(['_', 'status '], [' ', ''], $event->type))) }}</strong>
+                            <p>{{ $event->description }}</p>
+                            <small>{{ $event->created_at->format('d M Y · H:i') }}{{ $event->actor ? ' · '.$event->actor->name : '' }}</small>
+                        </div>
+                    </article>
+                @empty
+                    <p class="escrow-empty">No lifecycle events have been recorded yet.</p>
+                @endforelse
+            </div>
         </div>
     </div>
 
@@ -749,7 +645,7 @@
 
             <section class="deposit-tab-panel" data-fund-panel="wallet" role="tabpanel" @unless($walletLane) hidden @endunless>
                 @if($walletLane)
-                <form class="deposit-form" method="POST" action="{{ route('escrow.fund.wallet', $transaction) }}">
+                <form class="deposit-form" method="POST" action="{{ route('escrow.fund.wallet', $transaction) }}" data-confirm="initiate-payment" data-currency="{{ $transaction->currency }}">
                     @csrf
                     <div class="deposit-provider-row">
                         <span>Your Airlipa Wallet</span>
@@ -774,7 +670,7 @@
             </section>
 
             <section class="deposit-tab-panel" data-fund-panel="mobile" role="tabpanel" @if($walletLane) hidden @endif>
-                <form class="deposit-form" method="POST" action="{{ route('escrow.fund', $transaction) }}">
+                <form class="deposit-form" method="POST" action="{{ route('escrow.fund', $transaction) }}" data-confirm="initiate-payment" data-currency="{{ $transaction->currency }}">
                     @csrf
                     <input type="hidden" name="provider_code" id="fund-provider-code" value="mpesa">
 
@@ -834,7 +730,7 @@
             </section>
 
             <section class="deposit-tab-panel" data-fund-panel="bank" role="tabpanel" hidden>
-                <form class="deposit-form" method="POST" action="{{ route('escrow.fund.bank', $transaction) }}">
+                <form class="deposit-form" method="POST" action="{{ route('escrow.fund.bank', $transaction) }}" data-confirm="initiate-payment" data-currency="{{ $transaction->currency }}">
                     @csrf
                     <div class="deposit-provider-row deposit-bank-provider-row">
                         <span>Supported banks</span>
@@ -873,7 +769,7 @@
 
             <details class="escrow-fund-lane">
                 <summary>Other payment gateways</summary>
-                <form method="POST" action="{{ route('escrow.fund', $transaction) }}">
+                <form method="POST" action="{{ route('escrow.fund', $transaction) }}" data-confirm="initiate-payment" data-currency="{{ $transaction->currency }}">
                     @csrf
                     <select name="provider_code">
                         @foreach(\App\Services\Payments\ProviderManager::available() as $code)

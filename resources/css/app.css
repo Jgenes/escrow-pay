@@ -5701,7 +5701,6 @@ summary {
     gap: 0.45rem;
 }
 
-<<<<<<< HEAD
 /* ============ Transaction lifecycle card + timeline/fund modals ============ */
 .escrow-tabs { flex-wrap: wrap; }
 
@@ -5747,7 +5746,7 @@ summary {
 
 .escrow-timeline-modal h2 { margin: 0; font-size: 1.15rem; }
 .escrow-timeline-modal header p { margin: 0.25rem 0 0; color: #64748b; font-size: 0.85rem; }
-.escrow-timeline-modal .escrow-timeline { max-height: 60vh; overflow-y: auto; }
+.escrow-timeline-modal-body { max-height: 60vh; overflow-y: auto; padding-right: 0.25rem; }
 
 .escrow-fund-modal { width: min(44rem, 100%); }
 
@@ -5770,7 +5769,8 @@ button.deposit-logo-chip { cursor: pointer; }
 
 @media (max-width: 640px) {
     .escrow-fund-modal .deposit-tabs { grid-template-columns: 1fr; }
-=======
+}
+
 /* ========================= Escrow operations UI ========================= */
 .escrow-main {
     --escrow-ink: #1d2b3a;
@@ -6904,5 +6904,4 @@ button.deposit-logo-chip { cursor: pointer; }
         grid-template-columns: minmax(0, 1fr);
         gap: 4px;
     }
->>>>>>> 55ff607 (partial)
 }

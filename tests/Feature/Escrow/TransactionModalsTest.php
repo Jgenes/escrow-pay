@@ -52,7 +52,10 @@ it('moves funding into a deposit-style modal instead of inline lanes', function 
         ->assertSee('fund/bank', false)
         ->assertSee('data-fund-tab="wallet"', false)
         ->assertSee('data-fund-tab="mobile"', false)
-        ->assertSee('data-fund-tab="bank"', false);
+        ->assertSee('data-fund-tab="bank"', false)
+        ->assertDontSee('Transfer from wallet')
+        ->assertDontSee('Pay with mobile money')
+        ->assertDontSee('Start bank transfer');
 });
 
 it('keeps the real funding forms wired to the funding routes', function () {
