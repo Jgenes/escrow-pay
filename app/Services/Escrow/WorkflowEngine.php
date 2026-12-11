@@ -169,12 +169,20 @@ class WorkflowEngine
 
         foreach ($transactions as $transaction) {
             foreach ($transaction->parties()->with('user')->get() as $party) {
-                $party->user?->notify(new TransactionStatusChanged(
-                    $transaction,
-                    $transaction->status,
-                    $transaction->status,
-                    'Deadline reminder: '.($transaction->status === TransactionStatus::IN_PROGRESS ? 'delivery' : 'funding').' deadline is within 24 hours.',
-                ));
+                try {
+                    $party->user?->notify(new TransactionStatusChanged(
+                        $transaction,
+                        $transaction->status,
+                        $transaction->status,
+                        'Deadline reminder: '.($transaction->status === TransactionStatus::IN_PROGRESS ? 'delivery' : 'funding').' deadline is within 24 hours.',
+                    ));
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Deadline reminder notification failed.', [
+                        'transaction_id' => $transaction->id,
+                        'user_id' => $party->user_id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
             }
             $this->logExecution($rule, $transaction, 'SUCCESS', ['action' => 'reminder_sent']);
             $count++;

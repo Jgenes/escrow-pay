@@ -196,7 +196,15 @@ class TransactionService
 
         foreach ($transaction->parties()->whereNotNull('user_id')->with('user')->get() as $party) {
             if ((int) $party->user_id !== (int) $actor->id) {
-                $party->user?->notify(new TransactionInvitation($transaction));
+                try {
+                    $party->user?->notify(new TransactionInvitation($transaction));
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Invitation notification failed.', [
+                        'transaction_id' => $transaction->id,
+                        'user_id' => $party->user_id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
             }
         }
 

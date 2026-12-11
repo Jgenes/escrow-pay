@@ -65,7 +65,15 @@ class TransactionLifecycle
 
             foreach ($transaction->parties()->with('user')->get() as $party) {
                 if ($party->user !== null && (int) $party->user->id !== (int) $actor?->id) {
-                    $party->user->notify(new TransactionStatusChanged($transaction, $from, $to, $reason));
+                    try {
+                        $party->user->notify(new TransactionStatusChanged($transaction, $from, $to, $reason));
+                    } catch (\Throwable $e) {
+                        \Illuminate\Support\Facades\Log::warning('Status-change notification failed.', [
+                            'transaction_id' => $transaction->id,
+                            'user_id' => $party->user->id,
+                            'error' => $e->getMessage(),
+                        ]);
+                    }
                 }
             }
 
