@@ -47,13 +47,20 @@
                         <h2>Select industry</h2>
                         <p class="escrow-wizard-hint">The engine adapts requirements and templates to your industry.</p>
                         <div class="escrow-industry-grid">
-                            @foreach($templates->groupBy('industry') as $industry => $group)
+                            @forelse($templates->groupBy('industry') as $industry => $group)
                                 <label class="escrow-industry-card">
                                     <input type="radio" name="industry" value="{{ $industry }}" @checked(old('industry') === $industry) required>
                                     <strong>{{ ucfirst(strtolower($industry)) }}</strong>
                                     <small>{{ $group->count() }} template{{ $group->count() > 1 ? 's' : '' }}</small>
                                 </label>
-                            @endforeach
+                            @empty
+                                <div class="escrow-alert escrow-alert-error">
+                                    No industry templates are configured yet. Run
+                                    <code>php artisan migrate</code> or
+                                    <code>php artisan db:seed --class=EscrowTemplateSeeder</code>
+                                    to load the default industry catalog, then reload this page.
+                                </div>
+                            @endforelse
                         </div>
                         @error('industry')<span class="escrow-field-error">{{ $message }}</span>@enderror
                     </section>
