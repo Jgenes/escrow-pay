@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\TransactionStatus;
 use App\Models\DepositRequest as BankDepositRequest;
+use App\Models\Escrow\EscrowTransaction;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -11,7 +13,35 @@ class DashboardController extends Controller
 {
     public function index(Request $request): View
     {
-        return view('auth.dashboard', ['user' => $request->user()]);
+        $user = $request->user();
+
+        $terminalStatuses = array_map(
+            static fn (TransactionStatus $status) => $status->value,
+            array_filter(TransactionStatus::cases(), static fn (TransactionStatus $status) => $status->isTerminal()),
+        );
+
+        $escrowScope = EscrowTransaction::query()
+            ->where(function ($query) use ($user) {
+                $query->where('created_by', $user->id)
+                    ->orWhereHas('parties', fn ($party) => $party->where('user_id', $user->id));
+            });
+
+        $escrowActiveCount = (clone $escrowScope)
+            ->whereNotIn('status', $terminalStatuses)
+            ->count();
+
+        // Funds held in escrow for the user's live agreements, kept per currency.
+        $escrowHeldByCurrency = (clone $escrowScope)
+            ->whereNotIn('status', $terminalStatuses)
+            ->selectRaw('currency, COALESCE(SUM(funded_amount - released_amount - refunded_amount), 0) as held')
+            ->groupBy('currency')
+            ->pluck('held', 'currency');
+
+        return view('auth.dashboard', [
+            'user' => $user,
+            'escrowActiveCount' => $escrowActiveCount,
+            'escrowHeldByCurrency' => $escrowHeldByCurrency,
+        ]);
     }
 
     public function createDeposit(Request $request): View
