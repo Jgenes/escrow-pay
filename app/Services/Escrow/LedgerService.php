@@ -34,6 +34,7 @@ class LedgerService
         'REFUND_PAYABLE' => ['type' => LedgerAccountType::LIABILITY, 'name' => 'Customer Refund Payable'],
         'PLATFORM_REVENUE' => ['type' => LedgerAccountType::REVENUE, 'name' => 'Platform Fee Revenue'],
         'GATEWAY_EXPENSE' => ['type' => LedgerAccountType::EXPENSE, 'name' => 'Payment Gateway Charges'],
+        'WALLET_LIABILITY' => ['type' => LedgerAccountType::LIABILITY, 'name' => 'Airlipa Wallet Liability'],
     ];
 
     public function accountFor(string $purpose, string $currency): LedgerAccount

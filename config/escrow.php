@@ -171,6 +171,21 @@ return [
     | permissions (party relationships) are enforced by policies on top of
     | this matrix. Least privilege by default.
     */
+    /*
+    |--------------------------------------------------------------------------
+    | Bank transfer collection account (direct-to-escrow bank lane)
+    |--------------------------------------------------------------------------
+    | Shown to payers when they fund escrow by bank transfer. Configure the
+    | real collection account via environment variables; the empty defaults
+    | make the gap obvious instead of hiding it.
+    */
+    'bank_transfer' => [
+        'account_name' => env('ESCROW_BANK_TRANSFER_ACCOUNT_NAME', 'Airlipa Escrow Collections'),
+        'bank_name' => env('ESCROW_BANK_TRANSFER_BANK_NAME', ''),
+        'account_number' => env('ESCROW_BANK_TRANSFER_ACCOUNT_NUMBER', ''),
+        'branch' => env('ESCROW_BANK_TRANSFER_BRANCH', ''),
+    ],
+
     'abilities' => [
         'escrow.transactions.viewAny' => ['SUPER_ADMIN', 'FINANCE_ADMIN', 'COMPLIANCE_OFFICER', 'DISPUTE_OFFICER', 'SUPPORT_AGENT'],
         'escrow.transactions.manage' => ['SUPER_ADMIN', 'FINANCE_ADMIN'],

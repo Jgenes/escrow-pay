@@ -56,7 +56,10 @@ abstract class HttpPaymentProvider implements PaymentProviderInterface
         }
 
         foreach ($this->requiredCredentials() as $key) {
-            $value = config('escrow.providers.'.$this->code().'.'.strtolower($key));
+            // Env-style names (MPESA_CONSUMER_KEY) map to config keys
+            // (consumer_key) by dropping the provider prefix.
+            $configKey = strtolower((string) preg_replace('/^'.strtoupper($this->code()).'_+/', '', $key));
+            $value = config('escrow.providers.'.$this->code().'.'.$configKey);
             if ($value === null || $value === '') {
                 throw new ProviderNotConfiguredException(sprintf(
                     'The %s adapter is missing credential %s. Provide it via the environment and complete provider certification before enabling production traffic. See docs/payment-providers.md.',

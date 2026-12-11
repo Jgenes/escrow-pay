@@ -54,6 +54,7 @@ class MpesaPaymentProvider extends HttpPaymentProvider
             'reference' => $attempt->idempotency_key,
             'amount' => (string) $attempt->amount,
             'currency' => $attempt->currency,
+            'phone' => $attempt->initiation_payload['requested_phone'] ?? $attempt->user?->phone_number,
             'description' => 'Escrow funding '.($attempt->escrow_transaction_id ?? ''),
             'callback_url' => route('webhooks.payments', ['provider' => 'mpesa']),
         ];

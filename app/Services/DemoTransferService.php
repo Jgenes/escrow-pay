@@ -7,6 +7,7 @@ use App\Models\DemoWallet;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -179,4 +180,80 @@ class DemoTransferService
             max(self::MIN_EXTERNAL_FEE, intdiv($amount + 99, 100)),
         );
     }
+
+    /**
+     * Debit the payer's Airlipa Wallet to fund escrow. The wallet movement
+     * is recorded so it appears in the payer's transfer history.
+     */
+    public function fundEscrow(User $payer, int $amount, string $transactionReference): DemoTransfer
+    {
+        if ($amount < 1) {
+            throw new DomainException('Wallet transfers must be at least TZS 1.');
+        }
+
+        return DB::transaction(function () use ($payer, $amount, $transactionReference): DemoTransfer {
+            $this->walletFor($payer);
+
+            $wallet = DemoWallet::query()
+                ->where('user_id', $payer->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($wallet->balance < $amount) {
+                throw new DomainException(
+                    'Your Airlipa Wallet balance of TZS '.number_format($wallet->balance).' is not enough for this transfer.',
+                );
+            }
+
+            $wallet->balance -= $amount;
+            $wallet->save();
+
+            return DemoTransfer::query()->create([
+                'sender_user_id' => $payer->getKey(),
+                'recipient_user_id' => null,
+                'method' => 'airlipa',
+                'provider' => 'escrow',
+                'recipient_account_last_four' => substr($transactionReference, -4),
+                'amount' => $amount,
+                'fee' => 0,
+                'status' => 'completed',
+                'reference' => 'ESCW-'.Str::upper(Str::random(12)),
+            ]);
+        });
+    }
+
+    /**
+     * Credit a refund back to the payer's Airlipa Wallet.
+     */
+    public function creditEscrowRefund(User $payer, int $amount, string $reference): DemoTransfer
+    {
+        if ($amount < 1) {
+            throw new DomainException('Wallet refunds must be at least TZS 1.');
+        }
+
+        return DB::transaction(function () use ($payer, $amount, $reference): DemoTransfer {
+            $this->walletFor($payer);
+
+            $wallet = DemoWallet::query()
+                ->where('user_id', $payer->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $wallet->balance += $amount;
+            $wallet->save();
+
+            return DemoTransfer::query()->create([
+                'sender_user_id' => $payer->getKey(),
+                'recipient_user_id' => null,
+                'method' => 'airlipa',
+                'provider' => 'escrow',
+                'recipient_account_last_four' => substr($reference, -4),
+                'amount' => $amount,
+                'fee' => 0,
+                'status' => 'completed',
+                'reference' => 'ESCR-'.Str::upper(Str::random(12)),
+            ]);
+        });
+    }
+
 }
