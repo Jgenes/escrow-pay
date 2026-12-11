@@ -76,7 +76,7 @@ class EscrowApiController extends Controller
             'release_condition' => ['nullable', 'string', 'max:64'],
             'milestones' => ['nullable', 'array', 'max:20'],
             'milestones.*.name' => ['required_with:milestones', 'string', 'max:200'],
-            'milestones.*.amount' => ['required_with:milestones', 'numeric', 'min:1'],
+            'milestones.*.amount' => ['required_with:milestones', 'numeric', 'min:0'],
         ]);
 
         try {
