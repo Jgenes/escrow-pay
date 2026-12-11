@@ -248,6 +248,7 @@ class TransactionController extends Controller
             'isPayer' => $transaction->parties()->where('user_id', $user->id)->whereIn('role', [PartyRole::BUYER->value, PartyRole::CLIENT->value])->exists(),
             'isPayee' => $transaction->parties()->where('user_id', $user->id)->whereIn('role', [PartyRole::SELLER->value, PartyRole::PROVIDER->value, PartyRole::CONTRACTOR->value])->exists(),
             'isParty' => $transaction->parties()->where('user_id', $user->id)->exists(),
+            'activeShare' => \App\Models\Escrow\ContractShare::query()->where('transaction_id', $transaction->id)->active()->latest('id')->first(),
         ]);
     }
 

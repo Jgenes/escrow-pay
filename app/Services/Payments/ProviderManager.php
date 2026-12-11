@@ -49,7 +49,7 @@ class ProviderManager
     /**
      * @return list<string>
      */
-    public function available(): array
+    public static function available(): array
     {
         return array_values(array_filter(array_keys(self::DRIVERS), function (string $code) {
             return $code === 'sandbox'

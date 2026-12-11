@@ -15,10 +15,16 @@
                         <p><code>{{ $transaction->reference }}</code> &middot; {{ ucfirst(strtolower($transaction->industry)) }} &middot; {{ $transaction->transaction_type }}</p>
                         <h1>{{ $transaction->title }}</h1>
                     </div>
-                    <a class="account-chat-button" href="{{ route('escrow.index') }}">
-                        <svg viewBox="0 0 24 24" fill="none"><path d="m15 18-6-6 6-6"/></svg>
-                        Back to transactions
-                    </a>
+                    <div class="account-heading-actions">
+                        <form method="POST" action="{{ route('escrow.share.store', $transaction) }}" id="share-create-form">
+                            @csrf
+                            <button type="submit" class="escrow-btn escrow-btn-primary" id="share-contract-btn">Share the contract link</button>
+                        </form>
+                        <a class="account-chat-button" href="{{ route('escrow.index') }}">
+                            <svg viewBox="0 0 24 24" fill="none"><path d="m15 18-6-6 6-6"/></svg>
+                            Back to transactions
+                        </a>
+                    </div>
                 </div>
 
                 @if(session('status'))
@@ -535,6 +541,71 @@
                     </aside>
                 </div>
             </main>
+        </div>
+    </div>
+
+    @php
+        $shareMessage = 'Airlipa escrow contract "'.$transaction->title.'" ('.$transaction->reference.') — '
+            .$transaction->currency.' '.number_format((float) $transaction->amount, 2)
+            .' ('.$transaction->status->label().'). Review the contract:';
+    @endphp
+    <div class="escrow-share-overlay" id="contract-share-root" hidden
+         data-store-url="{{ route('escrow.share.store', $transaction) }}"
+         data-revoke-url="{{ route('escrow.share.revoke', $transaction) }}"
+         data-share-url="{{ $activeShare?->shareUrl() }}"
+         data-auto-open="{{ session('share_url') ? '1' : '0' }}"
+         data-message="{{ $shareMessage }}"
+         data-title="{{ $transaction->title }}">
+        <div class="escrow-share-modal" role="dialog" aria-modal="true" aria-labelledby="escrow-share-title">
+            <header>
+                <h2 id="escrow-share-title">Share the contract link</h2>
+                <button type="button" class="escrow-share-close" data-share-close aria-label="Close">&times;</button>
+            </header>
+
+            <p class="escrow-share-note">
+                Anyone with this link can view a read-only summary of this contract.
+                They cannot move funds or change anything. You can revoke the link at any time.
+            </p>
+
+            <div class="escrow-share-link-row">
+                <input type="text" id="share-link-input" readonly value="{{ $activeShare?->shareUrl() }}" placeholder="Generating link..." aria-label="Share link">
+                <button type="button" class="escrow-btn escrow-btn-primary" id="share-copy-btn">Copy link</button>
+            </div>
+            <p class="escrow-share-status" id="share-status" role="status"></p>
+
+            <div class="escrow-share-channels">
+                <a class="escrow-share-channel escrow-share-whatsapp" id="share-whatsapp" href="#" target="_blank" rel="noopener">
+                    <svg viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                    WhatsApp
+                </a>
+                <a class="escrow-share-channel escrow-share-sms" id="share-sms" href="#">
+                    <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                    SMS
+                </a>
+                <a class="escrow-share-channel escrow-share-email" id="share-email" href="#">
+                    <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/></svg>
+                    Email
+                </a>
+                <button type="button" class="escrow-share-channel escrow-share-qr" id="share-qr-btn">
+                    <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/></svg>
+                    QR code
+                </button>
+            </div>
+
+            <div class="escrow-share-qr-panel" id="share-qr-panel" hidden>
+                <div id="share-qr-code"></div>
+                <p>Scan with a phone camera to open the contract.</p>
+            </div>
+
+            <h3>Message preview</h3>
+            <p class="escrow-share-message" id="share-message-preview"></p>
+
+            <footer>
+                <form method="POST" action="{{ route('escrow.share.revoke', $transaction) }}" id="share-revoke-form">
+                    @csrf
+                    <button type="submit" class="escrow-btn escrow-btn-secondary" id="share-revoke-btn">Revoke link</button>
+                </form>
+            </footer>
         </div>
     </div>
 
