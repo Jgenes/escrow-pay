@@ -66,7 +66,6 @@
                             <button class="escrow-tab" data-tab="milestones">Milestones</button>
                             <button class="escrow-tab" data-tab="financial">Financial</button>
                             <button class="escrow-tab" data-tab="ledger">Ledger</button>
-                            <button class="escrow-tab" data-tab="timeline">Timeline</button>
                             <button class="escrow-tab" data-tab="messages">Messages</button>
                             <button class="escrow-tab" data-tab="evidence">Evidence</button>
                             <button class="escrow-tab" data-tab="dispute">Dispute</button>
@@ -102,6 +101,26 @@
                                     @endforeach
                                 </tbody>
                             </table>
+
+                            <article class="escrow-lifecycle-card">
+                                <header>
+                                    <div>
+                                        <h3>Transaction lifecycle</h3>
+                                        <p>Recorded events and confirmations for this agreement</p>
+                                    </div>
+                                    <button type="button" class="escrow-lifecycle-link" id="open-timeline-modal">View full timeline</button>
+                                </header>
+                                <ol class="escrow-timeline">
+                                    @foreach($transaction->events->take(5) as $event)
+                                                <li>
+                                                    <span class="escrow-timeline-dot"></span>
+                                                    <strong>{{ ucwords(strtolower(str_replace(['_', 'status '], [' ', ''], $event->type))) }}</strong>
+                                                    <p>{{ $event->description }}</p>
+                                                    <small>{{ $event->created_at->format('d M Y H:i') }}{{ $event->actor ? ' · '.$event->actor->name : '' }}</small>
+                                                </li>
+                                    @endforeach
+                                </ol>
+                            </article>
                         </section>
 
                         {{-- MILESTONES --}}
@@ -285,21 +304,6 @@
                                     </table>
                                 </article>
                             @endforeach
-                        </section>
-
-                        {{-- TIMELINE --}}
-                        <section class="escrow-tab-panel" data-panel="timeline">
-                            <h2>Transaction timeline</h2>
-                            <ol class="escrow-timeline">
-                                @foreach($transaction->events as $event)
-                                    <li>
-                                        <span class="escrow-timeline-dot"></span>
-                                        <strong>{{ ucwords(strtolower(str_replace(['_', 'status '], [' ', ''], $event->type))) }}</strong>
-                                        <p>{{ $event->description }}</p>
-                                        <small>{{ $event->created_at->format('d M Y H:i') }}{{ $event->actor ? ' · '.$event->actor->name : '' }}</small>
-                                    </li>
-                                @endforeach
-                            </ol>
                         </section>
 
                         {{-- MESSAGES --}}
@@ -491,67 +495,9 @@
                         @endif
 
                         @if(in_array($transaction->status, [\App\Enums\TransactionStatus::AWAITING_FUNDING, \App\Enums\TransactionStatus::PAYMENT_PROCESSING], true) && $isPayer)
-                            @php
-                                $outstanding = bcsub((string) $transaction->amount, (string) $transaction->funded_amount, 2);
-                                $mmAvailable = array_intersect(['mpesa', 'airtel', 'tigo'], \App\Services\Payments\ProviderManager::available());
-                            @endphp
                             <h3>Fund escrow</h3>
-
-                            <div class="escrow-fund-lane">
-                                <h4>Airlipa Wallet</h4>
-                                @if(strtoupper($transaction->currency) === 'TZS')
-                                    <p class="escrow-fund-note">TZS {{ number_format((float) ($walletBalance ?? 0)) }} available in your Airlipa Wallet. Transfers are instant.</p>
-                                    <form method="POST" action="{{ route('escrow.fund.wallet', $transaction) }}">
-                                        @csrf
-                                        <input type="number" name="amount" step="1" min="1" placeholder="Whole TZS (blank = full outstanding)" value="{{ $outstanding }}">
-                                        <button type="submit" class="escrow-btn escrow-btn-primary">Transfer from wallet</button>
-                                    </form>
-                                @else
-                                    <p class="escrow-fund-note">Wallet balances are held in TZS. Fund this {{ $transaction->currency }} escrow with mobile money or a bank transfer.</p>
-                                @endif
-                            </div>
-
-                            <div class="escrow-fund-lane">
-                                <h4>Mobile money</h4>
-                                <form method="POST" action="{{ route('escrow.fund', $transaction) }}">
-                                    @csrf
-                                    <select name="provider_code">
-                                        <option value="mpesa">M-Pesa</option>
-                                        <option value="airtel">Airtel Money</option>
-                                        <option value="tigo">Tigo Pesa</option>
-                                    </select>
-                                    <input type="tel" name="phone" pattern="[67][0-9]{8}" maxlength="9" placeholder="Mobile number (712345678)" value="{{ old('phone', $user->phone_number) }}">
-                                    <input type="number" name="amount" step="0.01" min="1" placeholder="Amount (blank = full outstanding)" value="{{ $outstanding }}">
-                                    <button type="submit" class="escrow-btn escrow-btn-primary">Pay with mobile money</button>
-                                </form>
-                                @if(count($mmAvailable) === 0)
-                                    <p class="escrow-fund-note">No mobile-money gateway is configured in this environment yet. The payer number is sent to the provider only after it is enabled.</p>
-                                @endif
-                            </div>
-
-                            <div class="escrow-fund-lane">
-                                <h4>Bank transfer</h4>
-                                <p class="escrow-fund-note">Get a transfer reference and pay from your bank. Escrow is funded once the bank credit is confirmed.</p>
-                                <form method="POST" action="{{ route('escrow.fund.bank', $transaction) }}">
-                                    @csrf
-                                    <input type="number" name="amount" step="0.01" min="1" placeholder="Amount (blank = full outstanding)" value="{{ $outstanding }}">
-                                    <button type="submit" class="escrow-btn escrow-btn-primary">Start bank transfer</button>
-                                </form>
-                            </div>
-
-                            <details class="escrow-fund-lane">
-                                <summary>Other payment gateways</summary>
-                                <form method="POST" action="{{ route('escrow.fund', $transaction) }}">
-                                    @csrf
-                                    <select name="provider_code">
-                                        @foreach(\App\Services\Payments\ProviderManager::available() as $code)
-                                            <option value="{{ $code }}">{{ ucfirst($code) }}</option>
-                                        @endforeach
-                                    </select>
-                                    <input type="number" name="amount" step="0.01" min="1" placeholder="Amount (blank = full outstanding)" value="{{ $outstanding }}">
-                                    <button type="submit" class="escrow-btn escrow-btn-secondary">Initiate payment</button>
-                                </form>
-                            </details>
+                            <p class="escrow-fund-note">{{ number_format((float) bcsub((string) $transaction->amount, (string) $transaction->funded_amount, 2), 2) }} {{ $transaction->currency }} outstanding. Pay from your Airlipa Wallet, mobile money or bank deposit.</p>
+                            <button type="button" class="escrow-btn escrow-btn-primary" id="open-fund-modal">Fund escrow</button>
                         @endif
 
                         @if($canRelease)
@@ -619,6 +565,200 @@
                     </aside>
                 </div>
             </main>
+        </div>
+    </div>
+
+    @php
+        $outstanding = bcsub((string) $transaction->amount, (string) $transaction->funded_amount, 2);
+        $walletLane = strtoupper($transaction->currency) === 'TZS';
+    @endphp
+
+    {{-- FULL TIMELINE MODAL --}}
+    <div class="escrow-share-overlay" id="timeline-modal" hidden>
+        <div class="escrow-share-modal escrow-timeline-modal" role="dialog" aria-modal="true" aria-labelledby="timeline-modal-title">
+            <header>
+                <div>
+                    <h2 id="timeline-modal-title">Transaction lifecycle</h2>
+                    <p>Recorded events and confirmations for this agreement</p>
+                </div>
+                <button type="button" class="escrow-share-close" data-timeline-close aria-label="Close">&times;</button>
+            </header>
+            <ol class="escrow-timeline">
+                @foreach($transaction->events as $event)
+                    <li>
+                        <span class="escrow-timeline-dot"></span>
+                        <strong>{{ ucwords(strtolower(str_replace(['_', 'status '], [' ', ''], $event->type))) }}</strong>
+                        <p>{{ $event->description }}</p>
+                        <small>{{ $event->created_at->format('d M Y H:i') }}{{ $event->actor ? ' · '.$event->actor->name : '' }}</small>
+                    </li>
+                @endforeach
+            </ol>
+        </div>
+    </div>
+
+    {{-- FUND ESCROW MODAL (deposit-style) --}}
+    <div class="escrow-share-overlay" id="fund-modal" hidden>
+        <div class="escrow-share-modal escrow-fund-modal" role="dialog" aria-modal="true" aria-labelledby="fund-modal-title">
+            <header class="escrow-fund-modal-head">
+                <div>
+                    <h2 id="fund-modal-title">Fund escrow</h2>
+                    <p>{{ $transaction->reference }} &middot; {{ $transaction->currency }} {{ number_format((float) $outstanding, 2) }} outstanding</p>
+                </div>
+                <button type="button" class="escrow-share-close" data-fund-close aria-label="Close">&times;</button>
+            </header>
+
+            <div class="deposit-tabs" role="tablist" aria-label="Funding method">
+                <button type="button" class="deposit-tab {{ $walletLane ? 'is-active' : '' }}" data-fund-tab="wallet" role="tab" aria-selected="{{ $walletLane ? 'true' : 'false' }}">
+                    <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M16 12h.01M3 10h18"/></svg>
+                    Airlipa Wallet
+                </button>
+                <button type="button" class="deposit-tab {{ $walletLane ? '' : 'is-active' }}" data-fund-tab="mobile" role="tab" aria-selected="{{ $walletLane ? 'false' : 'true' }}">
+                    <svg viewBox="0 0 24 24" fill="none"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M10 17h4"/></svg>
+                    Mobile money
+                </button>
+                <button type="button" class="deposit-tab" data-fund-tab="bank" role="tab" aria-selected="false">
+                    <svg viewBox="0 0 24 24" fill="none"><path d="M3 10h18M5 10V7l7-4 7 4v3M5 20v-7M9 20v-7M15 20v-7M19 20v-7M3 20h18"/></svg>
+                    Bank deposit
+                </button>
+            </div>
+
+            <section class="deposit-tab-panel" data-fund-panel="wallet" role="tabpanel" @unless($walletLane) hidden @endunless>
+                @if($walletLane)
+                <form class="deposit-form" method="POST" action="{{ route('escrow.fund.wallet', $transaction) }}">
+                    @csrf
+                    <div class="deposit-provider-row">
+                        <span>Your Airlipa Wallet</span>
+                        <strong>TZS {{ number_format((float) ($walletBalance ?? 0)) }} available &middot; transfers are instant</strong>
+                    </div>
+                    <div class="deposit-field">
+                        <label for="wallet-amount">Amount to fund</label>
+                        <div class="deposit-input-wrap deposit-amount-wrap">
+                            <span>{{ $transaction->currency }}</span>
+                            <input id="wallet-amount" name="amount" type="number" min="1" step="1" inputmode="numeric" placeholder="Enter amount" value="{{ $outstanding }}">
+                        </div>
+                        <small>Wallet transfers use whole TZS amounts.</small>
+                    </div>
+                    <button class="deposit-submit" type="submit">
+                        Continue
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                    </button>
+                </form>
+                @else
+                <p class="deposit-disclaimer">Wallet balances are held in TZS. Fund this {{ $transaction->currency }} escrow with mobile money or a bank deposit.</p>
+                @endif
+            </section>
+
+            <section class="deposit-tab-panel" data-fund-panel="mobile" role="tabpanel" @if($walletLane) hidden @endif>
+                <form class="deposit-form" method="POST" action="{{ route('escrow.fund', $transaction) }}">
+                    @csrf
+                    <input type="hidden" name="provider_code" id="fund-provider-code" value="mpesa">
+
+                    <div class="deposit-provider-row deposit-mobile-provider-row">
+                        <span>Supported mobile money</span>
+                        <div class="deposit-logo-row" role="list" aria-label="Mobile money providers">
+                            <button type="button" class="deposit-logo-chip deposit-logo-chip--dark fund-provider-chip" data-provider="mpesa" role="listitem">
+                                <img src="{{ asset('images/deposit-providers/mpesa.png') }}" alt="M-Pesa" loading="lazy" decoding="async">
+                            </button>
+                            <button type="button" class="deposit-logo-chip fund-provider-chip" data-provider="tigo" role="listitem">
+                                <img src="{{ asset('images/deposit-providers/mixx-by-yas.png') }}" alt="Tigo Pesa, now Mixx by Yas" loading="lazy" decoding="async">
+                            </button>
+                            <button type="button" class="deposit-logo-chip fund-provider-chip" data-provider="airtel" role="listitem">
+                                <img src="{{ asset('images/deposit-providers/airtel.svg') }}" alt="Airtel Money" loading="lazy" decoding="async">
+                            </button>
+                            <button type="button" class="deposit-logo-chip fund-provider-chip" data-provider="selcom" role="listitem">
+                                <img src="{{ asset('images/deposit-providers/selcom.png') }}" alt="Selcom" loading="lazy" decoding="async">
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="deposit-field">
+                        <label for="fund-country">Country</label>
+                        <div class="deposit-select-wrap">
+                            <span class="deposit-country-code" aria-hidden="true">TZ</span>
+                            <select id="fund-country" disabled>
+                                <option selected>Tanzania</option>
+                            </select>
+                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+                        </div>
+                        <small>Payments are made in Tanzanian shillings (TZS).</small>
+                    </div>
+
+                    <div class="deposit-field">
+                        <label for="mm-amount">Amount to fund</label>
+                        <div class="deposit-input-wrap deposit-amount-wrap">
+                            <span>{{ $transaction->currency }}</span>
+                            <input id="mm-amount" name="amount" type="number" min="1" step="any" inputmode="decimal" placeholder="Enter amount" value="{{ $outstanding }}">
+                        </div>
+                    </div>
+
+                    <div class="deposit-field">
+                        <label for="mm-phone">Mobile money number</label>
+                        <div class="deposit-input-wrap deposit-phone-wrap">
+                            <span class="deposit-phone-prefix"><strong>TZ</strong> +255</span>
+                            <input id="mm-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" pattern="[67][0-9]{8}" maxlength="9" placeholder="712 345 678" value="{{ old('phone', $user->phone_number) }}">
+                        </div>
+                        <small>You will receive a mobile-money prompt to approve.</small>
+                    </div>
+
+                    <button class="deposit-submit" type="submit">
+                        Continue
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                    </button>
+                    <p class="deposit-disclaimer">No money moves until you approve the provider prompt and the provider confirms the payment.</p>
+                </form>
+            </section>
+
+            <section class="deposit-tab-panel" data-fund-panel="bank" role="tabpanel" hidden>
+                <form class="deposit-form" method="POST" action="{{ route('escrow.fund.bank', $transaction) }}">
+                    @csrf
+                    <div class="deposit-provider-row deposit-bank-provider-row">
+                        <span>Supported banks</span>
+                        <div class="deposit-logo-row" role="list" aria-label="Supported banks and payment providers">
+                            <span class="deposit-logo-chip" role="listitem">
+                                <img src="{{ asset('images/deposit-providers/crdb.svg') }}" alt="CRDB Bank" loading="lazy" decoding="async">
+                            </span>
+                            <span class="deposit-logo-chip deposit-logo-chip--dark" role="listitem">
+                                <img src="{{ asset('images/deposit-providers/nmb.png') }}" alt="NMB Bank" loading="lazy" decoding="async">
+                            </span>
+                            <span class="deposit-logo-chip" role="listitem">
+                                <img src="{{ asset('images/deposit-providers/nbc.svg') }}" alt="NBC Bank" loading="lazy" decoding="async">
+                            </span>
+                            <span class="deposit-logo-chip deposit-logo-chip--dark" role="listitem">
+                                <img src="{{ asset('images/deposit-providers/selcom.png') }}" alt="Selcom" loading="lazy" decoding="async">
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="deposit-field">
+                        <label for="bank-amount">Amount to fund</label>
+                        <div class="deposit-input-wrap deposit-amount-wrap">
+                            <span>{{ $transaction->currency }}</span>
+                            <input id="bank-amount" name="amount" type="number" min="1" step="any" inputmode="decimal" placeholder="Enter amount" value="{{ $outstanding }}">
+                        </div>
+                        <small>You will receive a transfer reference. The escrow is funded once the bank credit is confirmed.</small>
+                    </div>
+
+                    <button class="deposit-submit" type="submit">
+                        Continue
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                    </button>
+                    <p class="deposit-disclaimer">Keep the reference when you transfer. Finance confirms the bank credit before funds are secured.</p>
+                </form>
+            </section>
+
+            <details class="escrow-fund-lane">
+                <summary>Other payment gateways</summary>
+                <form method="POST" action="{{ route('escrow.fund', $transaction) }}">
+                    @csrf
+                    <select name="provider_code">
+                        @foreach(\App\Services\Payments\ProviderManager::available() as $code)
+                            <option value="{{ $code }}">{{ ucfirst($code) }}</option>
+                        @endforeach
+                    </select>
+                    <input type="number" name="amount" step="0.01" min="1" placeholder="Amount (blank = full outstanding)" value="{{ $outstanding }}">
+                    <button type="submit" class="escrow-btn escrow-btn-secondary">Initiate payment</button>
+                </form>
+            </details>
         </div>
     </div>
 
@@ -694,6 +834,49 @@
             tabs.forEach((tab) => tab.addEventListener('click', () => {
                 tabs.forEach((t) => t.classList.toggle('active', t === tab));
                 panels.forEach((p) => p.classList.toggle('active', p.dataset.panel === tab.dataset.tab));
+            }));
+        })();
+
+        // Timeline + fund-escrow modals (fund sheet follows the deposit design).
+        (function () {
+            const openModal = (modal) => { modal.hidden = false; document.body.style.overflow = 'hidden'; };
+            const closeModal = (modal) => { modal.hidden = true; document.body.style.overflow = ''; };
+
+            const timelineModal = document.getElementById('timeline-modal');
+            document.getElementById('open-timeline-modal')?.addEventListener('click', () => openModal(timelineModal));
+            timelineModal?.querySelector('[data-timeline-close]')?.addEventListener('click', () => closeModal(timelineModal));
+
+            const fundModal = document.getElementById('fund-modal');
+            document.getElementById('open-fund-modal')?.addEventListener('click', () => openModal(fundModal));
+            fundModal?.querySelector('[data-fund-close]')?.addEventListener('click', () => closeModal(fundModal));
+
+            [timelineModal, fundModal].forEach((modal) => {
+                modal?.addEventListener('click', (event) => {
+                    if (event.target === modal) closeModal(modal);
+                });
+            });
+            document.addEventListener('keydown', (event) => {
+                if (event.key !== 'Escape') return;
+                if (timelineModal && !timelineModal.hidden) closeModal(timelineModal);
+                if (fundModal && !fundModal.hidden) closeModal(fundModal);
+            });
+
+            const fundTabs = Array.from(document.querySelectorAll('[data-fund-tab]'));
+            const fundPanels = Array.from(document.querySelectorAll('[data-fund-panel]'));
+            fundTabs.forEach((tab) => tab.addEventListener('click', () => {
+                fundTabs.forEach((t) => {
+                    const active = t === tab;
+                    t.classList.toggle('is-active', active);
+                    t.setAttribute('aria-selected', active ? 'true' : 'false');
+                });
+                fundPanels.forEach((p) => { p.hidden = p.dataset.fundPanel !== tab.dataset.fundTab; });
+            }));
+
+            const chips = Array.from(document.querySelectorAll('.fund-provider-chip'));
+            const providerInput = document.getElementById('fund-provider-code');
+            chips.forEach((chip) => chip.addEventListener('click', () => {
+                chips.forEach((c) => c.classList.toggle('deposit-logo-chip--dark', c === chip));
+                if (providerInput) providerInput.value = chip.dataset.provider;
             }));
         })();
     </script>

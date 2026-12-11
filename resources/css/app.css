@@ -5700,3 +5700,73 @@ summary {
     flex-direction: column;
     gap: 0.45rem;
 }
+
+/* ============ Transaction lifecycle card + timeline/fund modals ============ */
+.escrow-tabs { flex-wrap: wrap; }
+
+.escrow-lifecycle-card {
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 1.15rem 1.35rem;
+    margin-top: 1.25rem;
+}
+
+.escrow-lifecycle-card header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.75rem;
+}
+
+.escrow-lifecycle-card h3 { margin: 0; font-size: 1.05rem; }
+.escrow-lifecycle-card header p { margin: 0.25rem 0 0; color: #64748b; font-size: 0.85rem; }
+
+.escrow-lifecycle-link {
+    border: 0;
+    background: none;
+    color: var(--primary, #4f46e5);
+    font-weight: 600;
+    font-size: 0.9rem;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.escrow-lifecycle-link:hover { text-decoration: underline; }
+
+.escrow-timeline-modal { width: min(42rem, 100%); }
+
+.escrow-timeline-modal header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.escrow-timeline-modal h2 { margin: 0; font-size: 1.15rem; }
+.escrow-timeline-modal header p { margin: 0.25rem 0 0; color: #64748b; font-size: 0.85rem; }
+.escrow-timeline-modal .escrow-timeline { max-height: 60vh; overflow-y: auto; }
+
+.escrow-fund-modal { width: min(44rem, 100%); }
+
+.escrow-fund-modal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.escrow-fund-modal-head h2 { margin: 0; font-size: 1.15rem; }
+.escrow-fund-modal-head p { margin: 0.25rem 0 0; color: #64748b; font-size: 0.85rem; }
+
+.escrow-fund-modal .deposit-tab-panel { margin-top: 1rem; }
+
+button.deposit-logo-chip { cursor: pointer; }
+
+.escrow-fund-modal .escrow-fund-lane { margin-top: 1rem; }
+
+@media (max-width: 640px) {
+    .escrow-fund-modal .deposit-tabs { grid-template-columns: 1fr; }
+}
