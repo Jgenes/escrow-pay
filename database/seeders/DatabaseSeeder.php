@@ -15,11 +15,19 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        // Escrow catalog: industry templates, workflow rules and payment
+        // providers power the creation wizard and the workflow engine.
+        $this->call([
+            EscrowTemplateSeeder::class,
+            EscrowWorkflowSeeder::class,
+            PaymentProviderSeeder::class,
         ]);
+
+        if (! User::query()->where('email', 'test@example.com')->exists()) {
+            User::factory()->create([
+                'name' => 'Test User',
+                'email' => 'test@example.com',
+            ]);
+        }
     }
 }
