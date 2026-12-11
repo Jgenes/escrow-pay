@@ -1,0 +1,95 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\PlatformRole;
+
+it('shows real escrow activity on the dashboard once funds are held', function () {
+    $this->seedEscrow();
+    $buyer = $this->makeEscrowParty();
+
+    $transaction = $this->makeTransaction(['buyer' => $buyer]);
+    $this->fundTransaction($transaction, null, $buyer);
+
+    $response = $this->actingAs($buyer)->get(route('dashboard'));
+
+    $response->assertOk()
+        ->assertSee('Escrow activity')
+        ->assertSee('1 active')
+        ->assertSee('TZS 100,000')
+        ->assertSee('held')
+        ->assertSee(route('escrow.index'), false)
+        ->assertDontSee('Coming soon')
+        ->assertDontSee('No active agreements');
+});
+
+it('keeps dashboard escrow holdings separated by currency', function () {
+    $this->seedEscrow();
+    $buyer = $this->makeEscrowParty();
+
+    $tzs = $this->makeTransaction(['buyer' => $buyer, 'currency' => 'TZS', 'amount' => '100000.00']);
+    $this->fundTransaction($tzs, null, $buyer);
+
+    $usd = $this->makeTransaction(['buyer' => $buyer, 'currency' => 'USD', 'amount' => '500.00']);
+    $this->fundTransaction($usd, null, $buyer);
+
+    $response = $this->actingAs($buyer)->get(route('dashboard'));
+
+    $response->assertOk()
+        ->assertSee('2 active')
+        ->assertSee('TZS 100,000')
+        ->assertSee('USD 500');
+});
+
+it('links the dashboard escrow entry points to working pages', function () {
+    $this->seedEscrow();
+    $user = $this->makeEscrowParty();
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee(route('escrow.index'), false)
+        ->assertSee(route('escrow.create'), false)
+        ->assertSee(route('api-tokens.index'), false);
+
+    $this->actingAs($user)->get(route('escrow.index'))->assertOk();
+    $this->actingAs($user)->get(route('escrow.create'))->assertOk();
+    $this->actingAs($user)->get(route('api-tokens.index'))->assertOk();
+});
+
+it('shows the escrow admin entry only to authorized staff', function () {
+    $this->seedEscrow();
+
+    $businessUser = $this->makeEscrowParty();
+    $this->actingAs($businessUser)->get(route('dashboard'))
+        ->assertOk()
+        ->assertDontSee(route('admin.escrow.index'), false);
+
+    $admin = $this->makeEscrowParty(['role' => PlatformRole::SUPER_ADMIN]);
+    $this->actingAs($admin)->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee(route('admin.escrow.index'), false);
+
+    $this->actingAs($admin)->get(route('admin.escrow.index'))->assertOk();
+});
+
+it('counts only the user own agreements and skips closed ones', function () {
+    $this->seedEscrow();
+    $my = $this->makeEscrowParty();
+    $stranger = $this->makeEscrowParty();
+
+    $mine = $this->makeTransaction(['buyer' => $my]);
+    $this->fundTransaction($mine, null, $my);
+
+    $notMine = $this->makeTransaction(['buyer' => $stranger]);
+    $this->fundTransaction($notMine, null, $stranger);
+
+    $response = $this->actingAs($my)->get(route('dashboard'));
+
+    $response->assertOk()->assertSee('1 active')->assertSee('TZS 100,000');
+
+    // Close the agreement: it leaves the dashboard summary entirely.
+    app(\App\Services\Escrow\RefundService::class)->refund($mine->fresh(), '100000.00', $my, 'walked away');
+    $this->actingAs($my)->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('No active agreements');
+});
