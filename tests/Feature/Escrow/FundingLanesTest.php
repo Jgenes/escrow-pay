@@ -244,10 +244,9 @@ it('shows the wallet, mobile money and bank lanes on the transaction page', func
     $this->actingAs($buyer)->get(route('escrow.show', $transaction))
         ->assertOk()
         ->assertSee('Airlipa Wallet')
-        ->assertSee('Transfer from wallet')
         ->assertSee('Mobile money')
-        ->assertSee('Pay with mobile money')
-        ->assertSee('Bank transfer')
-        ->assertSee('Start bank transfer')
+        ->assertSee('Bank deposit')
+        ->assertSee('fund/wallet', false)
+        ->assertSee('fund/bank', false)
         ->assertSee('Payment attempts');
 });
