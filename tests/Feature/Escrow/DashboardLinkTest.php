@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Enums\PlatformRole;
+use App\Services\Escrow\RefundService;
+use Database\Seeders\DatabaseSeeder;
 
 it('shows real escrow activity on the dashboard once funds are held', function () {
     $this->seedEscrow();
@@ -56,6 +58,34 @@ it('links the dashboard escrow entry points to working pages', function () {
     $this->actingAs($user)->get(route('api-tokens.index'))->assertOk();
 });
 
+it('shows seeded industries in escrow pickers after default database seeding', function () {
+    $this->seed(DatabaseSeeder::class);
+    $user = $this->makeEscrowParty();
+    $industries = [
+        'Agriculture',
+        'Automotive',
+        'Construction',
+        'Education',
+        'Ecommerce',
+        'Events',
+        'Freelancing',
+        'General',
+        'Tourism',
+        'Transport',
+    ];
+
+    $createResponse = $this->actingAs($user)->get(route('escrow.create'));
+    $createResponse->assertOk();
+
+    $indexResponse = $this->get(route('escrow.index'));
+    $indexResponse->assertOk();
+
+    foreach ($industries as $industry) {
+        $createResponse->assertSee($industry);
+        $indexResponse->assertSee($industry);
+    }
+});
+
 it('shows the escrow admin entry only to authorized staff', function () {
     $this->seedEscrow();
 
@@ -88,7 +118,7 @@ it('counts only the user own agreements and skips closed ones', function () {
     $response->assertOk()->assertSee('1 active')->assertSee('TZS 100,000');
 
     // Close the agreement: it leaves the dashboard summary entirely.
-    app(\App\Services\Escrow\RefundService::class)->refund($mine->fresh(), '100000.00', $my, 'walked away');
+    app(RefundService::class)->refund($mine->fresh(), '100000.00', $my, 'walked away');
     $this->actingAs($my)->get(route('dashboard'))
         ->assertOk()
         ->assertSee('No active agreements');

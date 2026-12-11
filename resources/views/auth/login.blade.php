@@ -11,7 +11,7 @@
         @if (session('status'))
             <div class="auth-alert auth-alert-success" role="status">{{ session('status') }}</div>
         @endif
-        @if ($errors->any())
+        @if ($errors->any() && ! $errors->has('email') && ! $errors->has('password'))
             <div class="auth-alert auth-alert-error" role="alert">{{ $errors->first() }}</div>
         @endif
 

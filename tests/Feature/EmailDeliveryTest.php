@@ -16,13 +16,18 @@ test('login shows a friendly error instead of a 500 when email delivery fails', 
 
     Mail::shouldReceive('to')->once()->andThrow(new TransportException('SMTP down'));
 
-    $response = $this->from(route('login'))->post(route('login.store'), [
-        'email' => $user->email,
-        'password' => 'password',
-    ]);
+    $response = $this->followingRedirects()
+        ->from(route('login'))
+        ->post(route('login.store'), [
+            'email' => $user->email,
+            'password' => 'password',
+        ]);
 
-    $response->assertRedirect(route('login'))
-        ->assertSessionHasErrors('email');
+    $response->assertOk()
+        ->assertSee('We could not send a sign-in code to your email right now. Please try again in a few minutes.');
+
+    expect(substr_count($response->getContent(), 'We could not send a sign-in code to your email right now. Please try again in a few minutes.'))
+        ->toBe(1);
 
     expect(session('pending_login_challenge_id'))->toBeNull();
 
