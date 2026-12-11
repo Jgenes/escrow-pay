@@ -86,6 +86,93 @@ it('shows seeded industries in escrow pickers after default database seeding', f
     }
 });
 
+it('filters customer and admin transaction registers by amount and creation date', function () {
+    $this->seedEscrow();
+    $buyer = $this->makeEscrowParty();
+    $earlier = $this->makeTransaction([
+        'buyer' => $buyer,
+        'title' => 'Earlier low value agreement',
+        'amount' => '400.00',
+    ]);
+    $this->makeTransaction([
+        'buyer' => $buyer,
+        'title' => 'Recent high value agreement',
+        'amount' => '900.00',
+    ]);
+    $earlier->forceFill([
+        'created_at' => now()->subDays(10),
+        'updated_at' => now()->subDays(10),
+    ])->save();
+
+    $filters = [
+        'created_from' => now()->subDays(2)->toDateString(),
+        'created_to' => today()->toDateString(),
+        'amount_min' => '500',
+        'amount_max' => '1000',
+    ];
+
+    $customerResponse = $this->actingAs($buyer)->get(route('escrow.index', $filters));
+    $customerResponse->assertOk()
+        ->assertSee('Recent high value agreement')
+        ->assertDontSee('Earlier low value agreement');
+
+    $admin = $this->makeEscrowParty(['role' => PlatformRole::FINANCE_ADMIN]);
+    $adminResponse = $this->actingAs($admin)->get(route('admin.escrow.transactions', $filters));
+    $adminResponse->assertOk()
+        ->assertSee('Recent high value agreement')
+        ->assertDontSee('Earlier low value agreement');
+
+    $customerZeroAmountResponse = $this->actingAs($buyer)->get(route('escrow.index', ['amount_max' => '0']));
+    $customerZeroAmountResponse->assertOk()
+        ->assertSee('No transactions match these filters.')
+        ->assertDontSee('Recent high value agreement');
+
+    $adminZeroAmountResponse = $this->actingAs($admin)->get(route('admin.escrow.transactions', ['amount_max' => '0']));
+    $adminZeroAmountResponse->assertOk()
+        ->assertSee('No transactions match this search.')
+        ->assertDontSee('Recent high value agreement');
+});
+
+it('shows admin performance metrics without combining transaction currencies', function () {
+    $this->seedEscrow();
+    $this->makeTransaction(['currency' => 'TZS', 'amount' => '1000.00']);
+    $this->makeTransaction(['currency' => 'USD', 'amount' => '200.00']);
+    $admin = $this->makeEscrowParty(['role' => PlatformRole::SUPER_ADMIN]);
+
+    $response = $this->actingAs($admin)->get(route('admin.escrow.index'));
+
+    $response->assertOk()
+        ->assertSee('TZS volume')
+        ->assertSee('USD volume')
+        ->assertSee('Volume TZS 1,000.00')
+        ->assertSee('Volume USD 200.00')
+        ->assertSee('Lifecycle distribution');
+});
+
+it('renders every escrow administration page with shared navigation', function () {
+    $this->seedEscrow();
+    $admin = $this->makeEscrowParty(['role' => PlatformRole::SUPER_ADMIN]);
+    $pages = [
+        'admin.escrow.index',
+        'admin.escrow.transactions',
+        'admin.escrow.disputes',
+        'admin.escrow.ledger',
+        'admin.escrow.risk',
+        'admin.escrow.providers',
+        'admin.escrow.workflows',
+        'admin.escrow.settlements',
+        'admin.escrow.templates',
+        'admin.escrow.users',
+        'admin.escrow.audit',
+    ];
+
+    foreach ($pages as $page) {
+        $this->actingAs($admin)->get(route($page))
+            ->assertOk()
+            ->assertSee('aria-label="Escrow administration"', false);
+    }
+});
+
 it('shows the escrow admin entry only to authorized staff', function () {
     $this->seedEscrow();
 

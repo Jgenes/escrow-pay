@@ -9,7 +9,7 @@
         <div class="account-workspace">
             @include('auth.partials.account-topbar', ['user' => $user ?? auth()->user(), 'pageTitle' => 'Escrow admin'])
 
-            <main class="account-main">
+            <main class="account-main escrow-main">
                 <div class="account-heading">
                     <div>
                         <p>Platform operations</p>
@@ -31,19 +31,7 @@
                     </div>
                 @endif
 
-                <nav class="escrow-admin-nav">
-                    <a href="{{ route('admin.escrow.index') }}">Overview</a>
-                    <a href="{{ route('admin.escrow.transactions') }}">Transactions</a>
-                    <a href="{{ route('admin.escrow.disputes') }}">Disputes</a>
-                    <a href="{{ route('admin.escrow.ledger') }}">Ledger</a>
-                    <a href="{{ route('admin.escrow.risk') }}">Risk</a>
-                    <a href="{{ route('admin.escrow.providers') }}">Providers</a>
-                    <a href="{{ route('admin.escrow.workflows') }}">Workflows</a>
-                    <a href="{{ route('admin.escrow.settlements') }}">Settlements</a>
-                    <a href="{{ route('admin.escrow.templates') }}">Templates</a>
-                    <a class="escrow-admin-nav-active" href="{{ route('admin.escrow.users') }}">Users</a>
-                    <a href="{{ route('admin.escrow.audit') }}">Audit</a>
-                </nav>
+                @include('admin.escrow.partials.navigation', ['active' => 'users'])
 
                 <form method="GET" action="{{ route('admin.escrow.users') }}" class="escrow-filters">
                     <input class="escrow-input" type="search" name="q" value="{{ $search }}" placeholder="Search name or email" aria-label="Search users">

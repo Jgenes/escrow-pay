@@ -9,6 +9,7 @@ use App\Models\Escrow\PaymentAttempt;
 use App\Models\Escrow\TransactionFunding;
 use App\Services\Escrow\LedgerService;
 use App\Services\Escrow\RefundService;
+use Illuminate\Support\Facades\Http;
 
 function walletOf(int $userId, int $balance): DemoWallet
 {
@@ -164,8 +165,8 @@ it('sends the payer phone number to the mobile money provider', function () {
         'escrow.providers.mpesa.base_url' => 'https://api.mpesa.test',
         'escrow.providers.mpesa.webhook_secret' => 'wh',
     ]);
-    \Illuminate\Support\Facades\Http::fake([
-        '*' => \Illuminate\Support\Facades\Http::response(['reference' => 'MPS-1', 'instructions' => 'Check your phone for the prompt.']),
+    Http::fake([
+        '*' => Http::response(['reference' => 'MPS-1', 'instructions' => 'Check your phone for the prompt.']),
     ]);
 
     $buyer = $this->makeEscrowParty();
@@ -176,7 +177,7 @@ it('sends the payer phone number to the mobile money provider', function () {
         'phone' => '712345678',
     ])->assertSessionHas('status');
 
-    \Illuminate\Support\Facades\Http::assertSent(function ($request) {
+    Http::assertSent(function ($request) {
         return ($request['phone'] ?? null) === '712345678'
             && ($request['amount'] ?? null) === '100000.00';
     });

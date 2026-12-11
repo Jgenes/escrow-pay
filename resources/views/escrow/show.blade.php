@@ -9,11 +9,15 @@
         <div class="account-workspace">
             @include('auth.partials.account-topbar', ['user' => $user ?? auth()->user(), 'pageTitle' => 'Transaction'])
 
-            <main class="account-main">
-                <div class="account-heading">
+            <main class="account-main escrow-main escrow-detail-page">
+                <div class="account-heading escrow-detail-heading">
                     <div>
-                        <p><code>{{ $transaction->reference }}</code> &middot; {{ ucfirst(strtolower($transaction->industry)) }} &middot; {{ $transaction->transaction_type }}</p>
+                        <p class="escrow-eyebrow"><code>{{ $transaction->reference }}</code> · {{ ucfirst(strtolower($transaction->industry)) }} · {{ $transaction->transaction_type }}</p>
                         <h1>{{ $transaction->title }}</h1>
+                        <div class="escrow-detail-badges">
+                            <span class="escrow-status escrow-status-{{ strtolower($transaction->status->value) }}">{{ $transaction->status->label() }}</span>
+                            <span class="escrow-risk escrow-risk-{{ strtolower($transaction->risk_level) }}">{{ ucfirst(strtolower($transaction->risk_level)) }} risk</span>
+                        </div>
                     </div>
                     <div class="account-heading-actions">
                         <form method="POST" action="{{ route('escrow.share.store', $transaction) }}" id="share-create-form">
@@ -36,32 +40,55 @@
                     </div>
                 @endif
 
-                <section class="escrow-stat-grid">
-                    <article class="account-stat-card">
-                        <span class="account-stat-label">Agreed amount</span>
-                        <strong>{{ $transaction->currency }} {{ number_format((float) $transaction->amount, 2) }}</strong>
-                        <small>{{ $transaction->status->label() }}</small>
-                    </article>
-                    <article class="account-stat-card">
-                        <span class="account-stat-label">Secured funds</span>
-                        <strong>{{ $transaction->currency }} {{ number_format((float) $transaction->funded_amount, 2) }}</strong>
-                        <small>{{ $transaction->fundingProgressPercent() }}% funded</small>
-                    </article>
-                    <article class="account-stat-card">
-                        <span class="account-stat-label">Released</span>
-                        <strong>{{ $transaction->currency }} {{ number_format((float) $transaction->released_amount, 2) }}</strong>
-                        <small>Fees: {{ $transaction->currency }} {{ number_format((float) $transaction->fee_amount, 2) }}</small>
-                    </article>
-                    <article class="account-stat-card">
-                        <span class="account-stat-label">Available in escrow</span>
-                        <strong>{{ $transaction->currency }} {{ number_format((float) $transaction->availableAmount(), 2) }}</strong>
-                        <small>Refunded: {{ $transaction->currency }} {{ number_format((float) $transaction->refunded_amount, 2) }}</small>
-                    </article>
+                <section class="escrow-overview-grid escrow-detail-metrics" aria-label="Transaction financial summary">
+                                <article class="escrow-metric-card">
+                                    <span class="escrow-metric-label">Agreed amount</span>
+                                    <strong>{{ $transaction->currency }} {{ number_format((float) $transaction->amount, 2) }}</strong>
+                                    <small>{{ $transaction->status->label() }}</small>
+                                </article>
+                                <article class="escrow-metric-card">
+                                    <span class="escrow-metric-label">Funds secured</span>
+                                    <strong>{{ $transaction->currency }} {{ number_format((float) $transaction->funded_amount, 2) }}</strong>
+                                    <small>{{ $transaction->fundingProgressPercent() }}% funded</small>
+                                </article>
+                                <article class="escrow-metric-card">
+                                    <span class="escrow-metric-label">Funds released</span>
+                                    <strong>{{ $transaction->currency }} {{ number_format((float) $transaction->released_amount, 2) }}</strong>
+                                    <small>Platform fee {{ $transaction->currency }} {{ number_format((float) $transaction->fee_amount, 2) }}</small>
+                                </article>
+                                <article class="escrow-metric-card escrow-metric-balance">
+                                    <span class="escrow-metric-label">Available in escrow</span>
+                                    <strong>{{ $transaction->currency }} {{ number_format((float) $transaction->availableAmount(), 2) }}</strong>
+                                    <small>Refunded {{ $transaction->currency }} {{ number_format((float) $transaction->refunded_amount, 2) }}</small>
+                                </article>
+                </section>
+
+                <section class="escrow-card escrow-lifecycle-card" aria-labelledby="transaction-lifecycle-heading">
+                    <div class="escrow-card-heading">
+                        <div>
+                            <h2 id="transaction-lifecycle-heading">Transaction lifecycle</h2>
+                            <p>Recorded events and confirmations for this agreement</p>
+                        </div>
+                        <button class="escrow-text-link" type="button" data-open-tab="timeline">View full timeline</button>
+                    </div>
+                    @forelse($transaction->events->sortBy('created_at') as $event)
+                        <article class="escrow-lifecycle-event">
+                            <span class="escrow-lifecycle-marker" aria-hidden="true"></span>
+                            <div>
+                                <strong>{{ ucwords(strtolower(str_replace(['_', 'status '], [' ', ''], $event->type))) }}</strong>
+                                <p>{{ $event->description }}</p>
+                                <small>{{ $event->created_at->format('d M Y · H:i') }}{{ $event->actor ? ' · '.$event->actor->name : '' }}</small>
+                            </div>
+                        </article>
+                    @empty
+                        <p class="escrow-empty">No lifecycle events have been recorded yet.</p>
+                    @endforelse
                 </section>
 
                 <div class="escrow-detail-layout">
                     <div class="escrow-detail-main">
                         <nav class="escrow-tabs" role="tablist">
+<<<<<<< HEAD
                             <button class="escrow-tab active" data-tab="overview">Overview</button>
                             <button class="escrow-tab" data-tab="milestones">Milestones</button>
                             <button class="escrow-tab" data-tab="financial">Financial</button>
@@ -70,6 +97,17 @@
                             <button class="escrow-tab" data-tab="evidence">Evidence</button>
                             <button class="escrow-tab" data-tab="dispute">Dispute</button>
                             <button class="escrow-tab" data-tab="amendments">Amendments</button>
+=======
+                            <button class="escrow-tab active" type="button" role="tab" aria-selected="true" data-tab="overview">Overview</button>
+                            <button class="escrow-tab" type="button" role="tab" aria-selected="false" data-tab="milestones">Milestones</button>
+                            <button class="escrow-tab" type="button" role="tab" aria-selected="false" data-tab="financial">Financial</button>
+                            <button class="escrow-tab" type="button" role="tab" aria-selected="false" data-tab="ledger">Ledger</button>
+                            <button class="escrow-tab" type="button" role="tab" aria-selected="false" data-tab="timeline">Timeline</button>
+                            <button class="escrow-tab" type="button" role="tab" aria-selected="false" data-tab="messages">Messages</button>
+                            <button class="escrow-tab" type="button" role="tab" aria-selected="false" data-tab="evidence">Evidence</button>
+                            <button class="escrow-tab" type="button" role="tab" aria-selected="false" data-tab="dispute">Dispute</button>
+                            <button class="escrow-tab" type="button" role="tab" aria-selected="false" data-tab="amendments">Amendments</button>
+>>>>>>> 55ff607 (partial)
                         </nav>
 
                         {{-- OVERVIEW --}}
@@ -159,7 +197,7 @@
                                         @if($isPayer && in_array($milestone->status, [\App\Enums\MilestoneStatus::SUBMITTED, \App\Enums\MilestoneStatus::UNDER_REVIEW], true))
                                             <form method="POST" action="{{ route('escrow.milestones.approve', [$transaction, $milestone]) }}">
                                                 @csrf
-                                                <button type="submit" class="escrow-btn escrow-btn-primary">Approve milestone</button>
+                                                <button type="submit" class="escrow-btn escrow-btn-primary" data-confirm="approve-milestone">Approve milestone</button>
                                             </form>
                                             <form method="POST" action="{{ route('escrow.milestones.revision', [$transaction, $milestone]) }}">
                                                 @csrf
@@ -168,7 +206,7 @@
                                             </form>
                                         @endif
                                         @if($canRelease && $milestone->status === \App\Enums\MilestoneStatus::APPROVED)
-                                            <form method="POST" action="{{ route('escrow.release', $transaction) }}">
+                                            <form method="POST" action="{{ route('escrow.release', $transaction) }}" data-confirm="release" data-currency="{{ $transaction->currency }}">
                                                 @csrf
                                                 <input type="hidden" name="milestone_id" value="{{ $milestone->id }}">
                                                 <input type="hidden" name="payee_user_id" value="{{ $transaction->parties->firstWhere('role', \App\Enums\PartyRole::SELLER)->user_id }}">
@@ -222,7 +260,7 @@
                                     </table>
                                     @if(auth()->user()->hasEscrowAbility('escrow.funding.confirm'))
                                         @foreach($transaction->paymentAttempts->where('status', \App\Enums\PaymentAttemptStatus::PENDING) as $attempt)
-                                            <form method="POST" action="{{ route('escrow.payments.confirm', [$transaction, $attempt]) }}" class="escrow-attempt-confirm">
+                                            <form method="POST" action="{{ route('escrow.payments.confirm', [$transaction, $attempt]) }}" class="escrow-attempt-confirm" data-confirm="confirm-payment" data-currency="{{ $attempt->currency }}" data-amount="{{ $attempt->amount }}">
                                                 @csrf
                                                 <p class="escrow-fund-note">Confirm {{ $attempt->currency }} {{ number_format((float) $attempt->amount, 2) }} ({{ $attempt->provider_reference }}) received?</p>
                                                 <input type="text" name="reason" placeholder="Bank credit advice / confirmation reason" required>
@@ -306,6 +344,24 @@
                             @endforeach
                         </section>
 
+<<<<<<< HEAD
+=======
+                        {{-- TIMELINE --}}
+                        <section class="escrow-tab-panel" data-panel="timeline">
+                            <h2>Transaction timeline</h2>
+                            <ol class="escrow-timeline">
+                                @foreach($transaction->events->sortBy('created_at') as $event)
+                                    <li>
+                                        <span class="escrow-timeline-dot"></span>
+                                        <strong>{{ ucwords(strtolower(str_replace(['_', 'status '], [' ', ''], $event->type))) }}</strong>
+                                        <p>{{ $event->description }}</p>
+                                        <small>{{ $event->created_at->format('d M Y H:i') }}{{ $event->actor ? ' · '.$event->actor->name : '' }}</small>
+                                    </li>
+                                @endforeach
+                            </ol>
+                        </section>
+
+>>>>>>> 55ff607 (partial)
                         {{-- MESSAGES --}}
                         <section class="escrow-tab-panel" data-panel="messages">
                             <h2>Messages</h2>
@@ -378,6 +434,14 @@
                                         <div><dt>Response deadline</dt><dd>{{ $dispute->response_deadline_at?->format('d M Y H:i') ?? '—' }}</dd></div>
                                         @if($dispute->resolution)<div><dt>Resolution</dt><dd>{{ $dispute->resolution }}</dd></div>@endif
                                     </dl>
+                                        @if($dispute->evidence->isNotEmpty())
+                                            <h3>Evidence submitted</h3>
+                                            <ul class="escrow-evidence-list">
+                                                @foreach($dispute->evidence as $evidence)
+                                                    <li><strong>{{ $evidence->document_name }}</strong><small>{{ $evidence->description ?: 'No description' }} · {{ $evidence->submitter?->name ?? 'Unknown submitter' }} · {{ $evidence->created_at->format('d M Y H:i') }}</small></li>
+                                                @endforeach
+                                            </ul>
+                                        @endif
                                     @if(!$dispute->isResolved())
                                         @if($isParty || auth()->user()->isStaff())
                                             <form method="POST" action="{{ route('escrow.disputes.respond', [$transaction, $dispute]) }}" class="escrow-inline-actions">
@@ -393,7 +457,7 @@
                                             </form>
                                         @endif
                                         @if($canDecideDispute)
-                                            <form method="POST" action="{{ route('escrow.disputes.decide', [$transaction, $dispute]) }}" class="escrow-decision-form">
+                                            <form method="POST" action="{{ route('escrow.disputes.decide', [$transaction, $dispute]) }}" class="escrow-decision-form" data-confirm="dispute-decision">
                                                 @csrf
                                                 <select name="resolution">
                                                     <option value="RELEASE">Release funds to seller</option>
@@ -475,14 +539,16 @@
                                 </form>
                             @endif
                         </section>
+
                     </div>
 
                     {{-- ACTION SIDEBAR --}}
                     <aside class="escrow-action-panel">
-                        <h2>Actions</h2>
+                        <h2>Transaction actions</h2>
+                        <p class="escrow-action-reference">{{ $transaction->reference }} · {{ $transaction->status->label() }}</p>
 
                         @if($transaction->status === \App\Enums\TransactionStatus::INVITATION_PENDING && $transaction->parties->firstWhere('user_id', auth()->id())?->status === \App\Enums\PartyStatus::INVITED)
-                            <form method="POST" action="{{ route('escrow.accept', $transaction) }}">
+                            <form method="POST" action="{{ route('escrow.accept', $transaction) }}" data-confirm="accept">
                                 @csrf
                                 <label class="escrow-checkbox"><input type="checkbox" name="terms_accepted" value="1" required> I accept the agreement terms</label>
                                 <button type="submit" class="escrow-btn escrow-btn-primary">Accept invitation</button>
@@ -496,13 +562,72 @@
 
                         @if(in_array($transaction->status, [\App\Enums\TransactionStatus::AWAITING_FUNDING, \App\Enums\TransactionStatus::PAYMENT_PROCESSING], true) && $isPayer)
                             <h3>Fund escrow</h3>
+<<<<<<< HEAD
                             <p class="escrow-fund-note">{{ number_format((float) bcsub((string) $transaction->amount, (string) $transaction->funded_amount, 2), 2) }} {{ $transaction->currency }} outstanding. Pay from your Airlipa Wallet, mobile money or bank deposit.</p>
                             <button type="button" class="escrow-btn escrow-btn-primary" id="open-fund-modal">Fund escrow</button>
+=======
+
+                            <div class="escrow-fund-lane">
+                                <h4>Airlipa Wallet</h4>
+                                @if(strtoupper($transaction->currency) === 'TZS')
+                                    <p class="escrow-fund-note">TZS {{ number_format((float) ($walletBalance ?? 0)) }} available in your Airlipa Wallet. Transfers are instant.</p>
+                                    <form method="POST" action="{{ route('escrow.fund.wallet', $transaction) }}" data-confirm="initiate-payment" data-currency="{{ $transaction->currency }}">
+                                        @csrf
+                                        <input type="number" name="amount" step="1" min="1" placeholder="Whole TZS (blank = full outstanding)" value="{{ $outstanding }}">
+                                        <button type="submit" class="escrow-btn escrow-btn-primary">Transfer from wallet</button>
+                                    </form>
+                                @else
+                                    <p class="escrow-fund-note">Wallet balances are held in TZS. Fund this {{ $transaction->currency }} escrow with mobile money or a bank transfer.</p>
+                                @endif
+                            </div>
+
+                            <div class="escrow-fund-lane">
+                                <h4>Mobile money</h4>
+                                <form method="POST" action="{{ route('escrow.fund', $transaction) }}" data-confirm="initiate-payment" data-currency="{{ $transaction->currency }}">
+                                    @csrf
+                                    <select name="provider_code">
+                                        <option value="mpesa">M-Pesa</option>
+                                        <option value="airtel">Airtel Money</option>
+                                        <option value="tigo">Tigo Pesa</option>
+                                    </select>
+                                    <input type="tel" name="phone" pattern="[67][0-9]{8}" maxlength="9" placeholder="Mobile number (712345678)" value="{{ old('phone', $user->phone_number) }}">
+                                    <input type="number" name="amount" step="0.01" min="1" placeholder="Amount (blank = full outstanding)" value="{{ $outstanding }}">
+                                    <button type="submit" class="escrow-btn escrow-btn-primary">Pay with mobile money</button>
+                                </form>
+                                @if(count($mmAvailable) === 0)
+                                    <p class="escrow-fund-note">No mobile-money gateway is configured in this environment yet. The payer number is sent to the provider only after it is enabled.</p>
+                                @endif
+                            </div>
+
+                            <div class="escrow-fund-lane">
+                                <h4>Bank transfer</h4>
+                                <p class="escrow-fund-note">Get a transfer reference and pay from your bank. Escrow is funded once the bank credit is confirmed.</p>
+                                <form method="POST" action="{{ route('escrow.fund.bank', $transaction) }}" data-confirm="initiate-payment" data-currency="{{ $transaction->currency }}">
+                                    @csrf
+                                    <input type="number" name="amount" step="0.01" min="1" placeholder="Amount (blank = full outstanding)" value="{{ $outstanding }}">
+                                    <button type="submit" class="escrow-btn escrow-btn-primary">Start bank transfer</button>
+                                </form>
+                            </div>
+
+                            <details class="escrow-fund-lane">
+                                <summary>Other payment gateways</summary>
+                                <form method="POST" action="{{ route('escrow.fund', $transaction) }}" data-confirm="initiate-payment" data-currency="{{ $transaction->currency }}">
+                                    @csrf
+                                    <select name="provider_code">
+                                        @foreach(\App\Services\Payments\ProviderManager::available() as $code)
+                                            <option value="{{ $code }}">{{ ucfirst($code) }}</option>
+                                        @endforeach
+                                    </select>
+                                    <input type="number" name="amount" step="0.01" min="1" placeholder="Amount (blank = full outstanding)" value="{{ $outstanding }}">
+                                    <button type="submit" class="escrow-btn escrow-btn-secondary">Initiate payment</button>
+                                </form>
+                            </details>
+>>>>>>> 55ff607 (partial)
                         @endif
 
                         @if($canRelease)
                             <h3>Release funds</h3>
-                            <form method="POST" action="{{ route('escrow.release', $transaction) }}">
+                            <form method="POST" action="{{ route('escrow.release', $transaction) }}" data-confirm="release" data-currency="{{ $transaction->currency }}" data-recipient="{{ $transaction->parties->firstWhere('role', \App\Enums\PartyRole::SELLER)?->user?->name ?? 'the seller' }}">
                                 @csrf
                                 <select name="payee_user_id">
                                     @foreach($transaction->parties->whereIn('role', [\App\Enums\PartyRole::SELLER, \App\Enums\PartyRole::PROVIDER, \App\Enums\PartyRole::CONTRACTOR]) as $party)
@@ -517,7 +642,7 @@
 
                         @if($canRefund)
                             <h3>Refund buyer</h3>
-                            <form method="POST" action="{{ route('escrow.refund', $transaction) }}">
+                            <form method="POST" action="{{ route('escrow.refund', $transaction) }}" data-confirm="refund" data-currency="{{ $transaction->currency }}">
                                 @csrf
                                 <input type="number" name="amount" step="0.01" min="0.01" max="{{ $transaction->availableAmount() }}" placeholder="Amount" required>
                                 <input type="text" name="reason" placeholder="Reason" required>
@@ -542,7 +667,7 @@
 
                         @if($isParty && !$transaction->status->isTerminal() && $transaction->funded_amount == 0)
                             <h3>Cancel</h3>
-                            <form method="POST" action="{{ route('escrow.cancel', $transaction) }}">
+                            <form method="POST" action="{{ route('escrow.cancel', $transaction) }}" data-confirm="cancel">
                                 @csrf
                                 <input type="text" name="reason" placeholder="Cancellation reason" required>
                                 <button type="submit" class="escrow-btn escrow-btn-secondary">Cancel transaction</button>
@@ -831,10 +956,61 @@
         (function () {
             const tabs = Array.from(document.querySelectorAll('.escrow-tab'));
             const panels = Array.from(document.querySelectorAll('.escrow-tab-panel'));
-            tabs.forEach((tab) => tab.addEventListener('click', () => {
-                tabs.forEach((t) => t.classList.toggle('active', t === tab));
-                panels.forEach((p) => p.classList.toggle('active', p.dataset.panel === tab.dataset.tab));
-            }));
+            const activateTab = (name) => {
+                tabs.forEach((tab) => {
+                    const isActive = tab.dataset.tab === name;
+                    tab.classList.toggle('active', isActive);
+                    tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
+                });
+                panels.forEach((panel) => panel.classList.toggle('active', panel.dataset.panel === name));
+            };
+
+            tabs.forEach((tab) => tab.addEventListener('click', () => activateTab(tab.dataset.tab)));
+            document.querySelectorAll('[data-open-tab]').forEach((button) => {
+                button.addEventListener('click', () => activateTab(button.dataset.openTab));
+            });
+
+            const requestedTab = new URLSearchParams(window.location.search).get('tab');
+            if (tabs.some((tab) => tab.dataset.tab === requestedTab)) {
+                activateTab(requestedTab);
+            }
+
+            document.addEventListener('submit', (event) => {
+                const form = event.target;
+                const confirmation = form.dataset.confirm || event.submitter?.dataset.confirm;
+                if (!confirmation) {
+                    return;
+                }
+
+                const amount = form.querySelector('[name="amount"]')?.value || form.dataset.amount;
+                const currency = form.dataset.currency || '{{ $transaction->currency }}';
+                const recipient = form.querySelector('[name="payee_user_id"]')?.selectedOptions?.[0]?.textContent?.trim()
+                    || form.dataset.recipient;
+                const messages = {
+                    accept: 'Accept this escrow agreement?',
+                    'approve-milestone': 'Approve this milestone and make it eligible for release?',
+                    'confirm-payment': `Confirm receipt of ${currency} ${amount} for this transaction?`,
+                    'dispute-decision': 'Record this dispute resolution? This decision may move escrow funds.',
+                    'initiate-payment': `Continue to initiate a payment of ${currency} ${amount || 'the outstanding balance'}? Escrow is only funded after backend confirmation.`,
+                    release: `Release ${currency} ${amount || 'the entered amount'}${recipient ? ` to ${recipient}` : ''}? This will move funds from escrow.`,
+                    refund: `Refund ${currency} ${amount || 'the entered amount'} to the buyer? This will move funds from escrow.`,
+                    cancel: 'Cancel this transaction? This action cannot be undone.',
+                };
+
+                if (!window.confirm(messages[confirmation] || 'Confirm this transaction action?')) {
+                    event.preventDefault();
+
+                    return;
+                }
+
+                const submitButton = form.querySelector('button[type="submit"]');
+                if (submitButton) {
+                    submitButton.disabled = true;
+                    submitButton.setAttribute('aria-busy', 'true');
+                    submitButton.dataset.originalText = submitButton.textContent.trim();
+                    submitButton.textContent = 'Processing...';
+                }
+            });
         })();
 
         // Timeline + fund-escrow modals (fund sheet follows the deposit design).

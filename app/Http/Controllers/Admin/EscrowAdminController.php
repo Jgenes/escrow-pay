@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\DisputeStatus;
+use App\Enums\PlatformRole;
 use App\Enums\RiskLevel;
+use App\Enums\TransactionStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Escrow\FilterTransactionsRequest;
 use App\Models\Escrow\AuditLog;
-use App\Models\Escrow\EscrowRelease;
 use App\Models\Escrow\EscrowTransaction;
 use App\Models\Escrow\JournalEntry;
 use App\Models\Escrow\PaymentProvider;
@@ -18,59 +21,179 @@ use App\Models\Escrow\TransactionDispute;
 use App\Models\Escrow\TransactionTemplate;
 use App\Models\Escrow\WorkflowExecution;
 use App\Models\Escrow\WorkflowRule;
+use App\Models\User;
 use App\Services\Escrow\RiskEngine;
 use App\Services\Escrow\WorkflowEngine;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class EscrowAdminController extends Controller
 {
     public function index(): View
     {
-        $volume = EscrowTransaction::query()->whereNotIn('status', ['DRAFT', 'CANCELLED', 'EXPIRED'])->sum('amount');
-        $secured = EscrowTransaction::query()->sum('funded_amount');
-        $released = EscrowTransaction::query()->sum('released_amount');
-        $refunded = EscrowTransaction::query()->sum('refunded_amount');
-        $fees = EscrowTransaction::query()->sum('fee_amount');
+        $excludedStatuses = [
+            TransactionStatus::DRAFT->value,
+            TransactionStatus::CANCELLED->value,
+            TransactionStatus::EXPIRED->value,
+        ];
+        $currencyMetrics = EscrowTransaction::query()
+            ->select('currency')
+            ->selectRaw(
+                'SUM(CASE WHEN status NOT IN (?, ?, ?) THEN amount ELSE 0 END) AS transaction_volume',
+                $excludedStatuses,
+            )
+            ->selectRaw('SUM(funded_amount - released_amount - refunded_amount) AS secured_funds')
+            ->selectRaw('SUM(released_amount) AS released_funds')
+            ->selectRaw('SUM(fee_amount) AS platform_fees')
+            ->groupBy('currency')
+            ->orderBy('currency')
+            ->get();
+
+        $databaseDriver = DB::connection()->getDriverName();
+        $monthExpression = match ($databaseDriver) {
+            'mysql', 'mariadb' => "DATE_FORMAT(escrow_transactions.created_at, '%Y-%m')",
+            'sqlite' => "strftime('%Y-%m', escrow_transactions.created_at)",
+            'pgsql' => "TO_CHAR(escrow_transactions.created_at, 'YYYY-MM')",
+            'sqlsrv' => "FORMAT(escrow_transactions.created_at, 'yyyy-MM')",
+            default => throw new \LogicException("Monthly escrow metrics are not supported for [{$databaseDriver}]."),
+        };
+        $monthlyRows = EscrowTransaction::query()
+            ->selectRaw("{$monthExpression} AS month, currency, SUM(amount) AS volume")
+            ->whereNotIn('status', $excludedStatuses)
+            ->where('created_at', '>=', now()->startOfMonth()->subMonths(5))
+            ->groupBy('month', 'currency')
+            ->get()
+            ->keyBy(fn (object $row): string => $row->month.'|'.$row->currency);
+        $monthlyMaximums = $monthlyRows
+            ->groupBy('currency')
+            ->map(fn ($rows): float => (float) $rows->max('volume'));
+        $chartMonths = collect(range(5, 0))
+            ->map(fn (int $offset) => now()->startOfMonth()->subMonths($offset));
+        $monthlyVolumeChart = $currencyMetrics->mapWithKeys(function (object $currency) use ($chartMonths, $monthlyMaximums, $monthlyRows): array {
+            $maximum = $monthlyMaximums->get($currency->currency, 0);
+
+            return [$currency->currency => $chartMonths->map(function ($month) use ($currency, $maximum, $monthlyRows): array {
+                $volume = (float) ($monthlyRows->get($month->format('Y-m').'|'.$currency->currency)?->volume ?? 0);
+
+                return [
+                    'label' => $month->format('M'),
+                    'volume' => $volume,
+                    'width' => $maximum > 0 ? round($volume / $maximum * 100, 1) : 0,
+                ];
+            })];
+        });
+        $statusCounts = EscrowTransaction::query()
+            ->select('status')
+            ->selectRaw('COUNT(*) AS total')
+            ->groupBy('status')
+            ->orderBy('status')
+            ->get();
+
+        $completed = EscrowTransaction::query()->where('status', TransactionStatus::COMPLETED->value)->count();
+        $closed = EscrowTransaction::query()->whereIn('status', [
+            TransactionStatus::COMPLETED->value,
+            TransactionStatus::REFUNDED->value,
+            TransactionStatus::CANCELLED->value,
+            TransactionStatus::EXPIRED->value,
+        ])->count();
 
         return view('admin.escrow.index', [
             'metrics' => [
-                'total_volume' => $volume,
-                'secured_funds' => bcsub((string) $secured, (string) $released, 2),
-                'released' => $released,
-                'refunded' => $refunded,
-                'platform_fees' => $fees,
-                'pending_funding' => EscrowTransaction::query()->whereIn('status', ['AWAITING_FUNDING', 'PAYMENT_PROCESSING'])->count(),
-                'disputed' => EscrowTransaction::query()->where('status', 'DISPUTED')->count(),
-                'completed' => EscrowTransaction::query()->where('status', 'COMPLETED')->count(),
+                'total_transactions' => EscrowTransaction::query()->count(),
+                'active_transactions' => EscrowTransaction::query()->whereNotIn('status', [
+                    TransactionStatus::DRAFT->value,
+                    TransactionStatus::COMPLETED->value,
+                    TransactionStatus::REFUNDED->value,
+                    TransactionStatus::CANCELLED->value,
+                    TransactionStatus::EXPIRED->value,
+                ])->count(),
+                'completed' => $completed,
+                'success_rate' => $closed > 0 ? round($completed / $closed * 100, 1) : null,
+                'pending_funding' => EscrowTransaction::query()->whereIn('status', [
+                    TransactionStatus::AWAITING_FUNDING->value,
+                    TransactionStatus::PAYMENT_PROCESSING->value,
+                ])->count(),
+                'disputed' => EscrowTransaction::query()->where('status', TransactionStatus::DISPUTED->value)->count(),
                 'risk_reviews' => RiskAssessment::query()->where('status', 'REVIEW')->count(),
             ],
-            'recentTransactions' => EscrowTransaction::query()->with('creator')->latest()->limit(8)->get(),
+            'currencyMetrics' => $currencyMetrics,
+            'monthlyVolumeChart' => $monthlyVolumeChart,
+            'statusCounts' => $statusCounts,
+            'recentTransactions' => EscrowTransaction::query()->with([
+                'creator',
+                'parties.user',
+                'activeDispute',
+            ])->latest()->limit(8)->get(),
             'openDisputes' => TransactionDispute::query()->whereIn('status', ['OPEN', 'EVIDENCE_REQUESTED', 'UNDER_REVIEW', 'ESCALATED'])->count(),
             'riskReviews' => RiskAssessment::query()->where('status', 'REVIEW')->count(),
         ]);
     }
 
-    public function transactions(Request $request): View
+    public function transactions(FilterTransactionsRequest $request): View
     {
-        $query = EscrowTransaction::query()->with(['parties.user', 'creator'])->latest();
-
-        if ($search = $request->string('search')->toString()) {
-            $query->where(function ($q) use ($search) {
-                $q->where('reference', 'like', "%{$search}%")->orWhere('title', 'like', "%{$search}%");
-            });
-        }
+        $filters = $request->validated();
+        $sort = $filters['sort'] ?? 'created_at';
+        $direction = $filters['direction'] ?? 'desc';
+        $transactions = EscrowTransaction::query()
+            ->filterBy($filters)
+            ->with(['parties.user', 'creator', 'fundings', 'activeDispute'])
+            ->orderBy($sort, $direction)
+            ->paginate(15)
+            ->withQueryString();
 
         return view('admin.escrow.transactions', [
-            'transactions' => $query->paginate(15)->withQueryString(),
+            'transactions' => $transactions,
+            'filters' => $filters,
+            'statuses' => TransactionStatus::values(),
+            'industries' => TransactionTemplate::query()->distinct()->orderBy('industry')->pluck('industry'),
+            'currencies' => array_keys((array) config('escrow.currencies')),
         ]);
     }
 
-    public function disputes(): View
+    public function disputes(Request $request): View
     {
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', Rule::in(array_column(DisputeStatus::cases(), 'value'))],
+        ]);
+        $query = TransactionDispute::query()->with([
+            'transaction.parties.user',
+            'opener',
+            'assignee',
+            'evidence.submitter',
+        ])->latest();
+
+        if ($filters['status'] ?? null) {
+            $query->where('status', $filters['status']);
+        }
+
+        if ($search = $filters['search'] ?? null) {
+            $term = '%'.$search.'%';
+            $query->where(function (Builder $query) use ($term): void {
+                $query->where('reason_code', 'like', $term)
+                    ->orWhere('explanation', 'like', $term)
+                    ->orWhereHas('transaction', function (Builder $transaction) use ($term): void {
+                        $transaction->where('reference', 'like', $term)
+                            ->orWhere('title', 'like', $term)
+                            ->orWhereHas('parties', function (Builder $parties) use ($term): void {
+                                $parties->where('invitation_email', 'like', $term)
+                                    ->orWhereHas('user', function (Builder $users) use ($term): void {
+                                        $users->where('name', 'like', $term)
+                                            ->orWhere('email', 'like', $term);
+                                    });
+                            });
+                    });
+            });
+        }
+
         return view('admin.escrow.disputes', [
-            'disputes' => TransactionDispute::query()->with(['transaction', 'opener', 'assignee'])->latest()->paginate(15),
+            'disputes' => $query->paginate(15)->withQueryString(),
+            'filters' => $filters,
+            'statuses' => DisputeStatus::cases(),
         ]);
     }
 
@@ -150,7 +273,7 @@ class EscrowAdminController extends Controller
 
     public function users(Request $request): View
     {
-        $query = \App\Models\User::query()->with('verificationProfiles')->orderBy('name');
+        $query = User::query()->with('verificationProfiles')->orderBy('name');
 
         if ($search = $request->string('q')->toString()) {
             $query->where(function ($q) use ($search) {
@@ -161,21 +284,21 @@ class EscrowAdminController extends Controller
 
         return view('admin.escrow.users', [
             'users' => $query->paginate(20)->withQueryString(),
-            'roles' => \App\Enums\PlatformRole::cases(),
+            'roles' => PlatformRole::cases(),
             'search' => $search,
         ]);
     }
 
-    public function updateUserRole(Request $request, \App\Models\User $user): RedirectResponse
+    public function updateUserRole(Request $request, User $user): RedirectResponse
     {
         $validated = $request->validate([
-            'role' => ['required', 'string', 'in:'.implode(',', array_column(\App\Enums\PlatformRole::cases(), 'value'))],
+            'role' => ['required', 'string', 'in:'.implode(',', array_column(PlatformRole::cases(), 'value'))],
         ]);
 
         $actor = $request->user();
-        $newRole = \App\Enums\PlatformRole::from($validated['role']);
+        $newRole = PlatformRole::from($validated['role']);
 
-        if ($newRole === \App\Enums\PlatformRole::SUPER_ADMIN && $actor->role !== \App\Enums\PlatformRole::SUPER_ADMIN) {
+        if ($newRole === PlatformRole::SUPER_ADMIN && $actor->role !== PlatformRole::SUPER_ADMIN) {
             abort(403, 'Only a super admin may grant the super admin role.');
         }
 
@@ -199,7 +322,7 @@ class EscrowAdminController extends Controller
         return back()->with('status', "{$user->name} is now {$newRole->value}.");
     }
 
-    public function updateUserVerification(Request $request, \App\Models\User $user): RedirectResponse
+    public function updateUserVerification(Request $request, User $user): RedirectResponse
     {
         $validated = $request->validate([
             'status' => ['required', 'string', 'in:APPROVED,REJECTED'],

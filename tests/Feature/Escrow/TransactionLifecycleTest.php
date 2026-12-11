@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Enums\PlatformRole;
 use App\Enums\TransactionStatus;
+use App\Models\Escrow\AuditLog;
 use App\Models\Escrow\EscrowTransaction;
 use App\Services\Escrow\StateMachine;
-use App\Services\Escrow\TransactionService;
+use App\Services\Escrow\TransactionLifecycle;
 
 it('creates a transaction from the wizard with parties, agreement and timeline', function () {
     $this->seedEscrow();
@@ -36,6 +38,22 @@ it('creates a transaction from the wizard with parties, agreement and timeline',
         ->and($transaction->reference)->toStartWith('ESC-');
 });
 
+it('shows actual lifecycle events and confirmations for financial actions', function () {
+    $this->seedEscrow();
+    $buyer = $this->makeEscrowParty();
+    $transaction = $this->makeTransaction(['buyer' => $buyer]);
+    $this->fundTransaction($transaction, null, $buyer);
+
+    $response = $this->actingAs($buyer)->get(route('escrow.show', $transaction));
+
+    $response->assertOk()
+        ->assertSee('Transaction lifecycle')
+        ->assertSee('Transaction Created')
+        ->assertSee('data-confirm="release"', false)
+        ->assertSee('data-confirm="refund"', false)
+        ->assertSee('data-recipient=', false);
+});
+
 it('moves through the full invitation acceptance lifecycle to awaiting funding', function () {
     $this->seedEscrow();
     $transaction = $this->makeTransaction();
@@ -61,10 +79,10 @@ it('records who initiated every transition with reason and timestamp', function 
 
     $seller = $transaction->parties()->where('role', 'SELLER')->first()->user;
 
-    app(\App\Services\Escrow\TransactionLifecycle::class)->transition(
+    app(TransactionLifecycle::class)->transition(
         $transaction,
         TransactionStatus::ON_HOLD,
-        $seller->role->isStaff() ? $seller : $this->makeEscrowParty(['role' => \App\Enums\PlatformRole::COMPLIANCE_OFFICER]),
+        $seller->role->isStaff() ? $seller : $this->makeEscrowParty(['role' => PlatformRole::COMPLIANCE_OFFICER]),
         'Regulatory review requested',
     );
 
@@ -74,7 +92,7 @@ it('records who initiated every transition with reason and timestamp', function 
         ->and($event->created_at)->not->toBeNull()
         ->and($event->description)->toContain('Regulatory review');
 
-    $audit = \App\Models\Escrow\AuditLog::query()->where('action', 'escrow.transaction.status.ON_HOLD')->first();
+    $audit = AuditLog::query()->where('action', 'escrow.transaction.status.ON_HOLD')->first();
     expect($audit)->not->toBeNull();
 });
 

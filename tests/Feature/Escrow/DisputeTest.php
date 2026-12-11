@@ -5,9 +5,10 @@ declare(strict_types=1);
 use App\Enums\DisputeStatus;
 use App\Enums\PlatformRole;
 use App\Enums\TransactionStatus;
-use App\Models\Escrow\TransactionDispute;
+use App\Models\Escrow\AuditLog;
 use App\Services\Escrow\DisputeService;
 use App\Services\Escrow\ReleaseService;
+use Illuminate\Http\UploadedFile;
 
 it('opens a dispute and freezes fund movement', function () {
     $this->seedEscrow();
@@ -42,12 +43,41 @@ it('accepts responses and evidence on an open dispute', function () {
     $evidence = app(DisputeService::class)->submitEvidence(
         $dispute,
         $buyer,
-        \Illuminate\Http\UploadedFile::fake()->create('brief.pdf', 64, 'application/pdf'),
+        UploadedFile::fake()->create('brief.pdf', 64, 'application/pdf'),
         'Signed brief',
     );
 
     expect($evidence->document_name)->toBe('brief.pdf')
         ->and($dispute->fresh()->status)->toBe(DisputeStatus::EVIDENCE_REQUESTED);
+});
+
+it('filters the admin dispute register and links to the case review tab', function () {
+    $this->seedEscrow();
+    $transaction = $this->makeTransaction();
+    $this->fundTransaction($transaction);
+    $seller = $transaction->fresh()->parties()->firstWhere('role', 'SELLER')->user;
+    $dispute = app(DisputeService::class)->open(
+        $transaction->fresh(),
+        $seller,
+        'QUALITY_DISPUTE',
+        'The delivered work does not meet the agreed criteria.',
+    );
+    $admin = $this->makeEscrowParty(['role' => PlatformRole::SUPER_ADMIN]);
+
+    $response = $this->actingAs($admin)->get(route('admin.escrow.disputes', [
+        'search' => $transaction->reference,
+        'status' => DisputeStatus::OPEN->value,
+    ]));
+
+    $response->assertOk()
+        ->assertSee($transaction->reference)
+        ->assertSee('1 case found')
+        ->assertSee(route('escrow.show', $transaction).'?tab=dispute', false);
+
+    $this->get(route('escrow.show', $transaction).'?tab=dispute')
+        ->assertOk()
+        ->assertSee($dispute->reason_code)
+        ->assertSee('The delivered work does not meet the agreed criteria.');
 });
 
 it('assigns a dispute officer and tracks the investigation', function () {
@@ -156,7 +186,7 @@ it('records the reason, officer and audit record for every decision', function (
     expect($dispute->fresh()->resolved_by)->toBe($officer->id)
         ->and($dispute->fresh()->resolution)->toBe('Buyer evidence was convincing.');
 
-    $audit = \App\Models\Escrow\AuditLog::query()->where('action', 'escrow.dispute.resolved')->first();
+    $audit = AuditLog::query()->where('action', 'escrow.dispute.resolved')->first();
     expect($audit)->not->toBeNull()
         ->and($audit->user_id)->toBe($officer->id);
 });

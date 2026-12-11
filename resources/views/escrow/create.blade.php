@@ -9,17 +9,18 @@
         <div class="account-workspace">
             @include('auth.partials.account-topbar', ['user' => $user ?? auth()->user(), 'pageTitle' => 'New transaction'])
 
-            <main class="account-main">
-                <div class="account-heading">
+            <main class="account-main escrow-main escrow-create-page">
+                <header class="escrow-page-header">
                     <div>
-                        <p>Guided setup</p>
+                        <p class="escrow-eyebrow">Guided setup</p>
                         <h1>Create escrow transaction</h1>
+                        <p class="escrow-page-subtitle">Set clear terms, invite the other party and secure payment until the agreement is fulfilled.</p>
                     </div>
-                    <a class="account-chat-button" href="{{ route('escrow.index') }}">
+                    <a class="escrow-btn escrow-btn-secondary" href="{{ route('escrow.index') }}">
                         <svg viewBox="0 0 24 24" fill="none"><path d="m15 18-6-6 6-6"/></svg>
                         Back to transactions
                     </a>
-                </div>
+                </header>
 
                 @if($errors->any())
                     <div class="escrow-alert escrow-alert-error">

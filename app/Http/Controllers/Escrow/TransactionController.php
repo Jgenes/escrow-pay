@@ -7,6 +7,9 @@ namespace App\Http\Controllers\Escrow;
 use App\Enums\PartyRole;
 use App\Enums\TransactionStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Escrow\FilterTransactionsRequest;
+use App\Models\DemoWallet;
+use App\Models\Escrow\ContractShare;
 use App\Models\Escrow\EscrowTransaction;
 use App\Models\Escrow\TransactionTemplate;
 use App\Models\User;
@@ -14,9 +17,12 @@ use App\Services\Escrow\AuditLogger;
 use App\Services\Escrow\TransactionLifecycle;
 use App\Services\Escrow\TransactionService;
 use DomainException;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class TransactionController extends Controller
@@ -27,47 +33,44 @@ class TransactionController extends Controller
         private readonly AuditLogger $audit,
     ) {}
 
-    public function index(Request $request): View
+    public function index(FilterTransactionsRequest $request): View
     {
-        $query = EscrowTransaction::query()->with(['parties.user', 'creator']);
+        $filters = $request->validated();
+        $query = $this->transactionQuery($request->user(), $filters);
+        $sort = $filters['sort'] ?? 'created_at';
+        $direction = $filters['direction'] ?? 'desc';
 
-        if (! $request->user()->isStaff()) {
-            $query->where(function ($q) use ($request) {
-                $q->where('created_by', $request->user()->id)
-                    ->orWhereHas('parties', fn ($p) => $p->where('user_id', $request->user()->id));
-            });
-        }
+        $transactions = (clone $query)
+            ->with(['parties.user', 'creator', 'fundings', 'activeDispute'])
+            ->orderBy($sort, $direction)
+            ->paginate(10)
+            ->withQueryString();
 
-        if ($search = $request->string('search')->toString()) {
-            $query->where(function ($q) use ($search) {
-                $q->where('reference', 'like', "%{$search}%")
-                    ->orWhere('title', 'like', "%{$search}%");
-            });
-        }
-
-        if ($status = $request->string('status')->toString()) {
-            $query->where('status', $status);
-        }
-
-        if ($industry = $request->string('industry')->toString()) {
-            $query->where('industry', $industry);
-        }
-
-        if ($currency = $request->string('currency')->toString()) {
-            $query->where('currency', strtoupper($currency));
-        }
-
-        $sort = $request->string('sort', 'created_at')->toString();
-        $direction = $request->string('direction', 'desc')->toString() === 'asc' ? 'asc' : 'desc';
-        $allowedSorts = ['created_at', 'amount', 'status', 'funded_at'];
-        $query->orderBy(in_array($sort, $allowedSorts, true) ? $sort : 'created_at', $direction);
+        $fundsByCurrency = (clone $query)
+            ->select('currency')
+            ->selectRaw('SUM(funded_amount - released_amount - refunded_amount) AS available_funds')
+            ->groupBy('currency')
+            ->orderBy('currency')
+            ->get();
 
         return view('escrow.index', [
-            'transactions' => $query->paginate(10)->withQueryString(),
+            'transactions' => $transactions,
             'statuses' => TransactionStatus::values(),
             'industries' => TransactionTemplate::query()->distinct()->orderBy('industry')->pluck('industry'),
             'currencies' => array_keys((array) config('escrow.currencies')),
-            'filters' => $request->only(['search', 'status', 'industry', 'currency', 'sort', 'direction']),
+            'filters' => $filters,
+            'summary' => [
+                'active' => (clone $query)->whereNotIn('status', [
+                    TransactionStatus::DRAFT->value,
+                    TransactionStatus::COMPLETED->value,
+                    TransactionStatus::REFUNDED->value,
+                    TransactionStatus::CANCELLED->value,
+                    TransactionStatus::EXPIRED->value,
+                ])->count(),
+                'completed' => (clone $query)->where('status', TransactionStatus::COMPLETED->value)->count(),
+                'disputed' => (clone $query)->where('status', TransactionStatus::DISPUTED->value)->count(),
+                'fundsByCurrency' => $fundsByCurrency,
+            ],
         ]);
     }
 
@@ -80,7 +83,7 @@ class TransactionController extends Controller
         ]);
     }
 
-    public function templates(Request $request): \Illuminate\Http\JsonResponse
+    public function templates(Request $request): JsonResponse
     {
         $industry = $request->string('industry')->toString();
 
@@ -91,6 +94,23 @@ class TransactionController extends Controller
                 ->when($industry !== '', fn ($q) => $q->where('industry', $industry))
                 ->get(),
         ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    private function transactionQuery(User $user, array $filters): Builder
+    {
+        $query = EscrowTransaction::query()->filterBy($filters);
+
+        if (! $user->isStaff()) {
+            $query->where(function (Builder $query) use ($user): void {
+                $query->where('created_by', $user->id)
+                    ->orWhereHas('parties', fn (Builder $parties) => $parties->where('user_id', $user->id));
+            });
+        }
+
+        return $query;
     }
 
     public function store(Request $request): RedirectResponse
@@ -144,7 +164,7 @@ class TransactionController extends Controller
 
         $payeeEmail = trim($validated['payee_email']);
         $payee = User::query()->where('email', $payeeEmail)->first()
-            ?? User::query()->whereRaw('LOWER(email) = ?', [\Illuminate\Support\Str::lower($payeeEmail)])->first();
+            ?? User::query()->whereRaw('LOWER(email) = ?', [Str::lower($payeeEmail)])->first();
 
         if ($payee === null) {
             return back()
@@ -154,34 +174,34 @@ class TransactionController extends Controller
 
         try {
             $transaction = $this->transactions->create([
-            'industry' => $validated['industry'],
-            'template_code' => $validated['template_code'] ?? null,
-            'transaction_type' => $validated['transaction_type'],
-            'title' => $validated['title'],
-            'description' => $validated['description'] ?? null,
-            'terms' => ! empty($validated['terms']) ? ['body' => $validated['terms']] : null,
-            'amount' => $validated['amount'],
-            'currency' => strtoupper($validated['currency']),
-            'release_condition' => $validated['release_condition'],
-            'allow_partial_release' => (bool) ($validated['allow_partial_release'] ?? true),
-            'allow_partial_funding' => (bool) ($validated['allow_partial_funding'] ?? false),
-            'allow_auto_release' => (bool) ($validated['allow_auto_release'] ?? false),
-            'funding_deadline_at' => $validated['funding_deadline_at'] ?? null,
-            'delivery_deadline_at' => $validated['delivery_deadline_at'] ?? null,
-            'payer_user_id' => (int) $request->user()->id,
-            'payees' => [[
-                'user_id' => (int) $payee->id,
-                'invitation_email' => $validated['payee_email'],
-                'distribution_share' => $validated['payee_share'] ?? 100,
-            ]],
-            'milestones' => array_map(fn (array $m) => [
-                'name' => $m['name'],
-                'amount' => $m['amount'],
-                'description' => $m['description'] ?? null,
-                'due_date' => $m['due_date'] ?? null,
-            ], $validated['milestones'] ?? []),
-            'created_via' => 'web',
-        ], $request->user());
+                'industry' => $validated['industry'],
+                'template_code' => $validated['template_code'] ?? null,
+                'transaction_type' => $validated['transaction_type'],
+                'title' => $validated['title'],
+                'description' => $validated['description'] ?? null,
+                'terms' => ! empty($validated['terms']) ? ['body' => $validated['terms']] : null,
+                'amount' => $validated['amount'],
+                'currency' => strtoupper($validated['currency']),
+                'release_condition' => $validated['release_condition'],
+                'allow_partial_release' => (bool) ($validated['allow_partial_release'] ?? true),
+                'allow_partial_funding' => (bool) ($validated['allow_partial_funding'] ?? false),
+                'allow_auto_release' => (bool) ($validated['allow_auto_release'] ?? false),
+                'funding_deadline_at' => $validated['funding_deadline_at'] ?? null,
+                'delivery_deadline_at' => $validated['delivery_deadline_at'] ?? null,
+                'payer_user_id' => (int) $request->user()->id,
+                'payees' => [[
+                    'user_id' => (int) $payee->id,
+                    'invitation_email' => $validated['payee_email'],
+                    'distribution_share' => $validated['payee_share'] ?? 100,
+                ]],
+                'milestones' => array_map(fn (array $m) => [
+                    'name' => $m['name'],
+                    'amount' => $m['amount'],
+                    'description' => $m['description'] ?? null,
+                    'due_date' => $m['due_date'] ?? null,
+                ], $validated['milestones'] ?? []),
+                'created_via' => 'web',
+            ], $request->user());
 
             $transaction = $this->transactions->sendInvitations($transaction->fresh(), $request->user());
         } catch (DomainException $e) {
@@ -210,7 +230,7 @@ class TransactionController extends Controller
             'refunds.payer',
             'disputes.opener',
             'disputes.assignee',
-            'disputes.evidence',
+            'disputes.evidence.submitter',
             'messages.user',
             'attachments',
             'amendments.requester',
@@ -249,8 +269,8 @@ class TransactionController extends Controller
             'isPayer' => $transaction->parties()->where('user_id', $user->id)->whereIn('role', [PartyRole::BUYER->value, PartyRole::CLIENT->value])->exists(),
             'isPayee' => $transaction->parties()->where('user_id', $user->id)->whereIn('role', [PartyRole::SELLER->value, PartyRole::PROVIDER->value, PartyRole::CONTRACTOR->value])->exists(),
             'isParty' => $transaction->parties()->where('user_id', $user->id)->exists(),
-            'activeShare' => \App\Models\Escrow\ContractShare::query()->where('transaction_id', $transaction->id)->active()->latest('id')->first(),
-            'walletBalance' => \App\Models\DemoWallet::query()->where('user_id', $user->id)->value('balance'),
+            'activeShare' => ContractShare::query()->where('transaction_id', $transaction->id)->active()->latest('id')->first(),
+            'walletBalance' => DemoWallet::query()->where('user_id', $user->id)->value('balance'),
             'user' => $user,
         ]);
     }

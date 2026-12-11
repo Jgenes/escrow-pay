@@ -6,6 +6,7 @@ namespace App\Models\Escrow;
 
 use App\Enums\TransactionStatus;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -48,6 +49,54 @@ class EscrowTransaction extends Model
             'cancelled_at' => 'datetime',
             'status' => TransactionStatus::class,
         ];
+    }
+
+    /**
+     * Apply the shared transaction-list filters.
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    public function scopeFilterBy(Builder $query, array $filters): Builder
+    {
+        if ($search = $filters['search'] ?? null) {
+            $term = '%'.$search.'%';
+
+            $query->where(function (Builder $query) use ($term): void {
+                $query->where('reference', 'like', $term)
+                    ->orWhere('title', 'like', $term)
+                    ->orWhereHas('parties', function (Builder $parties) use ($term): void {
+                        $parties->where('invitation_email', 'like', $term)
+                            ->orWhereHas('user', function (Builder $users) use ($term): void {
+                                $users->where('name', 'like', $term)
+                                    ->orWhere('email', 'like', $term);
+                            });
+                    });
+            });
+        }
+
+        foreach (['status', 'industry', 'currency'] as $field) {
+            if ($filters[$field] ?? null) {
+                $query->where($field, $filters[$field]);
+            }
+        }
+
+        if ($filters['created_from'] ?? null) {
+            $query->whereDate('created_at', '>=', $filters['created_from']);
+        }
+
+        if ($filters['created_to'] ?? null) {
+            $query->whereDate('created_at', '<=', $filters['created_to']);
+        }
+
+        if (isset($filters['amount_min'])) {
+            $query->where('amount', '>=', $filters['amount_min']);
+        }
+
+        if (isset($filters['amount_max'])) {
+            $query->where('amount', '<=', $filters['amount_max']);
+        }
+
+        return $query;
     }
 
     public function creator(): BelongsTo
